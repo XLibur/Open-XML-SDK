@@ -30,10 +30,10 @@ public class TypedChildPropertyBenchmarks
     }
 
     [Benchmark]
-    public ParagraphProperties? GetAbsent() => _withoutProperties.ParagraphProperties;
+    public ParagraphProperties GetAbsent() => _withoutProperties.ParagraphProperties;
 
     [Benchmark]
-    public ParagraphProperties? GetPresent() => _withProperties.ParagraphProperties;
+    public ParagraphProperties GetPresent() => _withProperties.ParagraphProperties;
 
     [Benchmark]
     public void SetReplace() => _withProperties.ParagraphProperties = new ParagraphProperties();
