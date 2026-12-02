@@ -137,10 +137,20 @@ namespace DocumentFormat.OpenXml.Packaging
                 return false;
             }
 
+            // Checked before the part is opened: opening truncates it, and a prefix the registered
+            // feature cannot be given is reported while the previous content is still intact.
+            var prefixOverride = NamespacePrefixOverride.TryCreate(_part.Features);
+
+            if (prefixOverride is not null)
+            {
+                ReportPrefixBindings(Root, prefixOverride);
+            }
+
             using (var stream = _part.GetStream(FileMode.Create, FileAccess.Write))
             using (var xmlWriter = new XmlDOMTextWriter(stream))
+            using (var overrideWriter = prefixOverride is null ? null : new NamespacePrefixOverrideXmlWriter(xmlWriter, prefixOverride))
             {
-                _partXDocument.Save(xmlWriter);
+                _partXDocument.Save(overrideWriter ?? (XmlWriter)xmlWriter);
             }
 
             if (_part.IsRootElementLoaded)
@@ -149,6 +159,26 @@ namespace DocumentFormat.OpenXml.Packaging
             }
 
             return true;
+        }
+
+        // An element or attribute of an XDocument is written with a prefix taken from a declaration
+        // in scope, so the declarations are the only prefixes there are to report.
+        private static void ReportPrefixBindings(XElement root, NamespacePrefixOverride prefixOverride)
+        {
+            foreach (var element in root.DescendantsAndSelf())
+            {
+                prefixOverride.ElementPrefix(written: null, element.Name.NamespaceName);
+
+                foreach (var attribute in element.Attributes())
+                {
+                    if (attribute.IsNamespaceDeclaration)
+                    {
+                        var declared = attribute.Name.Namespace == XNamespace.None ? string.Empty : attribute.Name.LocalName;
+
+                        prefixOverride.ObserveDeclaration(declared, attribute.Value);
+                    }
+                }
+            }
         }
 
         private void OnPartRootChange(FeatureEventArgs<OpenXmlPart> obj)

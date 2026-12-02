@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Microsoft. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using DocumentFormat.OpenXml.Features;
 using DocumentFormat.OpenXml.Packaging;
 using System;
 using System.Collections.Generic;
@@ -57,7 +58,7 @@ namespace DocumentFormat.OpenXml
                 Encoding = encoding,
             };
 
-            _xmlWriter = XmlWriter.Create(partStream, settings);
+            _xmlWriter = CreateWriter(partStream, settings, NamespacePrefixOverride.TryCreate(openXmlPart.Features));
         }
 
         /// <summary>
@@ -87,7 +88,11 @@ namespace DocumentFormat.OpenXml
 #endif
             };
 
-            _xmlWriter = XmlWriter.Create(partStream, xmlWriterSettings);
+            var prefixOverride = settings.NamespacePrefixes is { } feature
+                ? NamespacePrefixOverride.Create(feature, openXmlPart.Features.GetNamespaceResolver())
+                : NamespacePrefixOverride.TryCreate(openXmlPart.Features);
+
+            _xmlWriter = CreateWriter(partStream, xmlWriterSettings, prefixOverride);
         }
 
         /// <summary>
@@ -122,7 +127,7 @@ namespace DocumentFormat.OpenXml
                 Encoding = encoding,
             };
 
-            _xmlWriter = XmlWriter.Create(partStream, settings);
+            _xmlWriter = CreateWriter(partStream, settings, prefixOverride: null);
         }
 
         /// <summary>
@@ -151,7 +156,18 @@ namespace DocumentFormat.OpenXml
 #endif
             };
 
-            _xmlWriter = XmlWriter.Create(partStream, xmlWriterSettings);
+            var prefixOverride = settings.NamespacePrefixes is { } feature
+                ? NamespacePrefixOverride.Create(feature, FeatureCollection.Default.GetNamespaceResolver())
+                : null;
+
+            _xmlWriter = CreateWriter(partStream, xmlWriterSettings, prefixOverride);
+        }
+
+        private static XmlWriter CreateWriter(Stream partStream, XmlWriterSettings settings, NamespacePrefixOverride? prefixOverride)
+        {
+            var writer = XmlWriter.Create(partStream, settings);
+
+            return prefixOverride is null ? writer : new NamespacePrefixOverrideXmlWriter(writer, prefixOverride, ownsInner: true);
         }
 
         #region public OpenXmlWriter methods
@@ -409,7 +425,15 @@ namespace DocumentFormat.OpenXml
 
             ThrowIfObjectDisposed();
 
-            elementObject.WriteTo(_xmlWriter);
+            // The writer decides the prefixes, not a feature registered where a part root came from.
+            if (elementObject is OpenXmlPartRootElement root)
+            {
+                root.WriteWithWriterPrefixes(_xmlWriter);
+            }
+            else
+            {
+                elementObject.WriteTo(_xmlWriter);
+            }
 
             _isLeafTextElementStart = false;
         }

@@ -20,6 +20,11 @@ namespace DocumentFormat.OpenXml
         private OpenXmlElementContext? _context;
         private bool? _standaloneDeclaration;
 
+        // Set while a write whose prefixes are already decided runs through WriteTo, so that a
+        // WriteTo override in a derived class still takes part in it.
+        private bool _prefixesDecided;
+        private Dictionary<string, string>? _decidedDeclarations;
+
         /// <summary>
         /// Initializes a new instance of the OpenXmlPartRootElement class.
         /// </summary>
@@ -187,10 +192,17 @@ namespace DocumentFormat.OpenXml
                 throw new ArgumentNullException(nameof(openXmlPart));
             }
 
+            var events = RaiseSaving();
+
+            // Checked before the part is opened: opening truncates it, and a prefix the registered
+            // feature cannot be given is reported while the previous content is still intact. It runs
+            // after Saving, so that what a subscriber changes is checked too.
+            var prefixOverride = CheckNamespacePrefixes(openXmlPart.Features, out var declarations);
+
             // If we're saving the existing root to the the part, we don't need to unload the root as they're already equal
             using var partStream = openXmlPart.GetStream(FileMode.Create, unloadRootOnChange: !ReferenceEquals(this, openXmlPart.PartRootElement));
 
-            Save(partStream);
+            Save(partStream, prefixOverride, declarations, events);
         }
 
         /// <summary>
@@ -201,6 +213,22 @@ namespace DocumentFormat.OpenXml
         /// </param>
         public void Save(Stream stream)
         {
+            var events = RaiseSaving();
+            var prefixOverride = CheckNamespacePrefixes(Features, out var declarations);
+
+            Save(stream, prefixOverride, declarations, events);
+        }
+
+        private IPartRootEventsFeature? RaiseSaving()
+        {
+            var events = Features.Get<IPartRootEventsFeature>();
+            events?.OnChange(EventType.Saving, OpenXmlPart);
+
+            return events;
+        }
+
+        private void Save(Stream stream, NamespacePrefixOverride? prefixOverride, Dictionary<string, string>? declarations, IPartRootEventsFeature? events)
+        {
             var settings = new XmlWriterSettings
             {
                 CloseOutput = true,
@@ -209,23 +237,19 @@ namespace DocumentFormat.OpenXml
                 Encoding = new UTF8Encoding(false),
             };
 
-            var events = Features.Get<IPartRootEventsFeature>();
-            events?.OnChange(EventType.Saving, OpenXmlPart);
-
             using (var xmlWriter = new XmlDOMTextWriter(stream, settings))
+            using (var overrideWriter = prefixOverride is null ? null : new NamespacePrefixOverrideXmlWriter(xmlWriter, prefixOverride))
             {
                 if (_standaloneDeclaration is not null)
                 {
                     xmlWriter.WriteStartDocument(_standaloneDeclaration.Value);
                 }
 
-                WriteTo(xmlWriter);
+                WriteDecided(overrideWriter ?? (XmlWriter)xmlWriter, declarations);
 
-                // Do not call WriteEndDocument if this root element is not parsed.
-                // In that case, the WriteTo() will just call WriteRaw() with the raw xml,
-                // so no WriteStartElement() needs to be called. Since the XmlWriter will
-                // still on document start state. Call WriteEndDocument() will cause exception.
-                if (XmlParsed)
+                // An unparsed root written verbatim leaves the writer in its start state, where
+                // WriteEndDocument throws. Under an override it is copied element by element.
+                if (XmlParsed || prefixOverride is not null)
                 {
                     xmlWriter.WriteEndDocument();
                 }
@@ -288,67 +312,137 @@ namespace DocumentFormat.OpenXml
                 throw new ArgumentNullException(nameof(xmlWriter));
             }
 
-            if (XmlParsed)
+            if (_prefixesDecided)
             {
-                // check the namespace mapping defined in this node first. because till now xmlWriter don't know the mapping defined in the current node.
-                var prefix = LookupNamespaceLocal(NamespaceUri);
-
-                // if not defined in the current node, try the xmlWriter
-                if (Parent is not null && prefix.IsNullOrEmpty())
-                {
-                    prefix = xmlWriter.LookupPrefix(NamespaceUri);
-                }
-
-                // if xmlWriter didn't find it, it means the node is constructed by user and is not in the tree yet
-                // in this case, we use the predefined prefix
-                if (prefix.IsNullOrEmpty())
-                {
-                    prefix = Features.GetNamespaceResolver().LookupPrefix(QName.Namespace.Uri);
-                }
-
-                xmlWriter.WriteStartElement(prefix, LocalName, NamespaceUri);
-
-                // fix bug #225919, write out all namespace into to root
-                WriteNamespaceAtributes(xmlWriter);
-                WriteAttributesTo(xmlWriter);
-
-                if (HasChildren || !string.IsNullOrEmpty(InnerText))
-                {
-                    WriteContentTo(xmlWriter);
-                    xmlWriter.WriteFullEndElement();
-                }
-                else
-                {
-                    xmlWriter.WriteEndElement();
-                }
+                WriteToCore(xmlWriter, _decidedDeclarations);
+                return;
             }
-            else
+
+            // A prefix override is applied once for the whole part rather than per element: the
+            // decorator forces the prefix as each element is written, which the writer's namespace
+            // scope cannot undo, and costs a single feature lookup per save when none is registered.
+            // A writer that is already the decorator carries the override of the write in progress.
+            if (xmlWriter is not NamespacePrefixOverrideXmlWriter && CheckNamespacePrefixes(Features, out var declarations) is { } prefixOverride)
             {
-                xmlWriter.WriteRaw(RawOuterXml);
+                using var overrideWriter = new NamespacePrefixOverrideXmlWriter(xmlWriter, prefixOverride);
+
+                WriteToCore(overrideWriter, declarations);
+                return;
+            }
+
+            WriteToCore(xmlWriter, declarations: null);
+        }
+
+        /// <summary>
+        /// Writes this tree with whatever prefix override <paramref name="xmlWriter"/> carries,
+        /// ignoring a feature registered for the tree itself.
+        /// </summary>
+        internal void WriteWithWriterPrefixes(XmlWriter xmlWriter) => WriteDecided(xmlWriter, declarations: null);
+
+        private void WriteDecided(XmlWriter xmlWriter, Dictionary<string, string>? declarations)
+        {
+            // Restored rather than cleared: a WriteTo override can save this root again before it
+            // calls the base, and the outer write keeps its own decision.
+            var outerDecided = _prefixesDecided;
+            var outerDeclarations = _decidedDeclarations;
+
+            _prefixesDecided = true;
+            _decidedDeclarations = declarations;
+
+            try
+            {
+                WriteTo(xmlWriter);
+            }
+            finally
+            {
+                _prefixesDecided = outerDecided;
+                _decidedDeclarations = outerDeclarations;
             }
         }
 
-        private void WriteNamespaceAtributes(XmlWriter xmlWrite)
+        /// <summary>
+        /// Creates the prefix override for one write of this tree when an
+        /// <see cref="IOpenXmlNamespacePrefixFeature"/> is registered, and reports to it every prefix
+        /// the tree binds, so that a prefix the feature cannot be given is rejected before anything
+        /// is written. Returns <see langword="null"/> when no feature is registered.
+        /// </summary>
+        /// <param name="features">The features of the part being written, which hold the registered feature.</param>
+        /// <param name="declarations">
+        /// The namespace declarations of the descendants, which the same walk collects for
+        /// <see cref="WriteNamespaceAtributes"/>.
+        /// </param>
+        private NamespacePrefixOverride? CheckNamespacePrefixes(IFeatureCollection features, out Dictionary<string, string>? declarations)
+        {
+            declarations = null;
+
+            if (NamespacePrefixOverride.TryCreate(features) is not { } prefixOverride)
+            {
+                return null;
+            }
+
+            if (XmlParsed)
+            {
+                ReportPrefixBindings(prefixOverride);
+                declarations = CollectDescendantNamespaceDeclarations(prefixOverride);
+            }
+            else
+            {
+                // Read, not parsed into a typed tree: enough to learn its prefixes, and malformed
+                // XML is reported before the target is truncated.
+                using var reader = NamespacePrefixOverrideXmlWriter.CreateCopyReader(new StringReader(RawOuterXml));
+
+                prefixOverride.ObserveAll(reader);
+            }
+
+            return prefixOverride;
+        }
+
+        private void WriteToCore(XmlWriter xmlWriter, Dictionary<string, string>? declarations)
+        {
+            if (!XmlParsed)
+            {
+                WriteRawOuterXmlTo(xmlWriter);
+                return;
+            }
+
+            // check the namespace mapping defined in this node first. because till now xmlWriter don't know the mapping defined in the current node.
+            var prefix = LookupNamespaceLocal(NamespaceUri);
+
+            // if not defined in the current node, try the xmlWriter
+            if (Parent is not null && prefix.IsNullOrEmpty())
+            {
+                prefix = xmlWriter.LookupPrefix(NamespaceUri);
+            }
+
+            // if xmlWriter didn't find it, it means the node is constructed by user and is not in the tree yet
+            // in this case, we use the predefined prefix
+            if (prefix.IsNullOrEmpty())
+            {
+                prefix = Features.GetNamespaceResolver().LookupPrefix(QName.Namespace.Uri);
+            }
+
+            xmlWriter.WriteStartElement(prefix, LocalName, NamespaceUri);
+
+            // fix bug #225919, write out all namespace into to root
+            WriteNamespaceAtributes(xmlWriter, declarations);
+            WriteAttributesTo(xmlWriter);
+
+            if (HasChildren || !string.IsNullOrEmpty(InnerText))
+            {
+                WriteContentTo(xmlWriter);
+                xmlWriter.WriteFullEndElement();
+            }
+            else
+            {
+                xmlWriter.WriteEndElement();
+            }
+        }
+
+        private void WriteNamespaceAtributes(XmlWriter xmlWrite, Dictionary<string, string>? declarations)
         {
             if (WriteAllNamespaceOnRoot)
             {
-                var namespaces = new Dictionary<string, string>();
-
-                foreach (OpenXmlElement element in Descendants())
-                {
-                    if (element.NamespaceDeclField is not null)
-                    {
-                        foreach (var item in element.NamespaceDeclField)
-                        {
-                            if (!namespaces.ContainsKey(item.Key))
-                            {
-                                namespaces.Add(item.Key, item.Value);
-                            }
-                        }
-                    }
-                }
-
-                foreach (var namespacePair in namespaces)
+                foreach (var namespacePair in declarations ?? CollectDescendantNamespaceDeclarations(prefixOverride: null))
                 {
                     if (!namespacePair.Key.IsNullOrEmpty())
                     {
@@ -361,6 +455,32 @@ namespace DocumentFormat.OpenXml
                     }
                 }
             }
+        }
+
+        private Dictionary<string, string> CollectDescendantNamespaceDeclarations(NamespacePrefixOverride? prefixOverride)
+        {
+            var namespaces = new Dictionary<string, string>();
+
+            foreach (OpenXmlElement element in Descendants())
+            {
+                if (prefixOverride is not null)
+                {
+                    element.ReportPrefixBindings(prefixOverride);
+                }
+
+                if (element.NamespaceDeclField is not null)
+                {
+                    foreach (var item in element.NamespaceDeclField)
+                    {
+                        if (!namespaces.ContainsKey(item.Key))
+                        {
+                            namespaces.Add(item.Key, item.Value);
+                        }
+                    }
+                }
+            }
+
+            return namespaces;
         }
 
         /// <summary>

@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Microsoft. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using DocumentFormat.OpenXml.Features;
 using System.Text;
 
 namespace DocumentFormat.OpenXml;
@@ -26,4 +27,15 @@ public class OpenXmlPartWriterSettings
     /// Gets or sets the type of text encoding to use.
     /// </summary>
     public Encoding Encoding { get; set; } = Encoding.UTF8;
+
+    /// <summary>
+    /// Gets or sets the feature that supplies the namespace prefixes to write elements with.
+    /// </summary>
+    /// <remarks>
+    /// When this is <see langword="null"/>, a writer created over an <see cref="Packaging.OpenXmlPart"/>
+    /// uses the feature registered on the part's package, if any, and a writer created over a stream
+    /// writes the prefixes it is given. When this is set, it is used in place of the feature
+    /// registered on the package.
+    /// </remarks>
+    public IOpenXmlNamespacePrefixFeature? NamespacePrefixes { get; set; }
 }

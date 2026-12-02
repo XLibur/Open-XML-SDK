@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Added
+
+- Added `IOpenXmlNamespacePrefixFeature` so the namespace prefixes used when saving a DOM tree can be overridden per package. Registering `OpenXmlNamespacePrefix.DefaultFor(...)` writes a namespace as the default (unprefixed) namespace, matching what Office produces, instead of the built-in prefix such as `x:` for SpreadsheetML. Saved output and `OpenXmlElement.Prefix` are both unchanged when no feature is registered. The feature applies to every way of writing a part: saving a root element (parsed or supplied as raw XML), the LINQ to XML save, and `OpenXmlPartWriter`.
+- Added `OpenXmlPartWriterSettings.NamespacePrefixes` to pass an `IOpenXmlNamespacePrefixFeature` to an `OpenXmlPartWriter` created over a stream, which has no package to take the feature from.
+- Added `RewriteNamespacePrefixes()` on `OpenXmlPackage` to apply the registered `IOpenXmlNamespacePrefixFeature` to the parts of an opened package that were never loaded, which a save does not write.
+
 ### Breaking Changes
 
 - .NET Framework 3.5 and 4.0 are no longer supported platforms. The packages no longer include `net35` or `net40` builds, so projects that target .NET Framework 3.5 through 4.5.x cannot install new versions. .NET Framework 4.6 and later, including 4.7.2 and 4.8, use the `net46` build.
