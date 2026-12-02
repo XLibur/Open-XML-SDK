@@ -314,10 +314,8 @@ namespace DocumentFormat.OpenXml.Framework.Tests
             // A resolver that answers for the empty namespace must not produce a prefixed element
             // there - a prefix cannot be bound to the empty namespace.
             var builder = new StringBuilder();
-            var element = new Worksheet(new SheetData());
 
             var prefixOverride = NamespacePrefixOverride.Create(
-                element,
                 OpenXmlNamespacePrefix.Create(ns => ns.Length == 0 ? "p" : null),
                 new OpenXmlNamespaceResolver());
 
@@ -515,30 +513,73 @@ namespace DocumentFormat.OpenXml.Framework.Tests
         }
 
         [Fact]
-        public void AFeatureThatChangesItsAnswerIsStillChecked()
+        public void APrefixAnUnknownElementUsesForAnotherNamespaceIsRejected()
         {
-            // Nothing in the contract requires a feature to answer the same prefix for a namespace
-            // every time, so the reserved-prefix check must not be skipped because an earlier answer
-            // for the namespace passed.
+            // Nothing declares "ss" here. The writer would declare it for the unknown element as it
+            // goes, so a prefix that is only used is as taken as one that is declared.
+            var worksheet = new Worksheet(new SheetData());
+            worksheet.AppendChild(new OpenXmlUnknownElement("ss", "custom", "urn:vendor"));
+
+            var exception = Assert.Throws<InvalidOperationException>(() => SaveWorksheet(
+                worksheet,
+                features => features.SetNamespacePrefixOverride(ns => ns == SpreadsheetNamespace ? "ss" : null)));
+
+            Assert.Contains("'ss'", exception.Message, StringComparison.Ordinal);
+            Assert.Contains("urn:vendor", exception.Message, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void APrefixAnAttributeUsesForAnotherNamespaceIsRejected()
+        {
+            var sheetData = new SheetData();
+            sheetData.SetAttribute(new OpenXmlAttribute("ss", "custom", "urn:vendor", "v"));
+
+            var exception = Assert.Throws<InvalidOperationException>(() => SaveWorksheet(
+                new Worksheet(sheetData),
+                features => features.SetNamespacePrefixOverride(ns => ns == SpreadsheetNamespace ? "ss" : null)));
+
+            Assert.Contains("'ss'", exception.Message, StringComparison.Ordinal);
+            Assert.Contains("urn:vendor", exception.Message, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void APrefixTheContentBindsTwiceIsRejectedWhicheverBindingComesFirst()
+        {
+            // The document is free to rebind its own prefix, here "ss" for the worksheet's namespace
+            // and then for a vendor's. The feature asking for it is refused all the same.
+            var sheetData = new SheetData();
+            sheetData.AddNamespaceDeclaration("ss", "urn:vendor");
+
+            var worksheet = new Worksheet(sheetData);
+            worksheet.AddNamespaceDeclaration("ss", SpreadsheetNamespace);
+
+            Assert.Throws<InvalidOperationException>(() => SaveWorksheet(
+                worksheet,
+                features => features.SetNamespacePrefixOverride(ns => ns == SpreadsheetNamespace ? "ss" : null)));
+        }
+
+        [Fact]
+        public void AFeatureIsAskedOncePerNamespacePerWrite()
+        {
+            // The first answer for a namespace stands for the whole write, so a feature that would
+            // answer differently later cannot leave one part with two prefixes for one namespace.
             using var stream = new MemoryStream();
             using var document = SpreadsheetDocument.Create(stream, SpreadsheetDocumentType.Workbook);
 
             var calls = 0;
-            document.Features.SetNamespacePrefixOverride(
-                ns => ns == SpreadsheetNamespace ? (calls++ == 0 ? "sheet" : "r") : null);
+            document.Features.SetNamespacePrefixOverride(ns => ns == SpreadsheetNamespace ? "s" + calls++ : null);
 
-            var workbookPart = document.AddWorkbookPart();
-            workbookPart.Workbook = new Workbook();
+            var worksheetPart = document.AddWorkbookPart().AddNewPart<WorksheetPart>();
+            worksheetPart.Worksheet = new Worksheet(new SheetData(new Row(), new Row()));
 
-            var worksheetPart = workbookPart.AddNewPart<WorksheetPart>();
-            worksheetPart.Worksheet = new Worksheet(new SheetData());
+            var target = new MemoryStream();
+            worksheetPart.Worksheet.Save(target);
 
-            var exception = Assert.Throws<InvalidOperationException>(() => worksheetPart.Worksheet.Save());
+            var xml = Encoding.UTF8.GetString(target.ToArray());
 
-            Assert.Contains("'r'", exception.Message, StringComparison.Ordinal);
-
-            // Cleared so that disposing the document does not fail the same way.
-            document.Features.Set<IOpenXmlNamespacePrefixFeature>(null);
+            Assert.Equal(1, calls);
+            Assert.Contains("<s0:worksheet ", xml, StringComparison.Ordinal);
+            Assert.Contains("<s0:row /><s0:row />", xml, StringComparison.Ordinal);
         }
 
         [Fact]

@@ -8,9 +8,9 @@ using System.Xml;
 namespace DocumentFormat.OpenXml.Features;
 
 /// <summary>
-/// The prefix decisions for one save of a part: asks the registered
-/// <see cref="IOpenXmlNamespacePrefixFeature"/> and checks each answer against the prefixes that
-/// are already taken, by the built-in table or by a declaration somewhere in the tree.
+/// The prefix decisions for one write. Asks the registered <see cref="IOpenXmlNamespacePrefixFeature"/>
+/// once per namespace, and rejects a prefix it supplies when the same write binds that prefix to
+/// another namespace.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -22,145 +22,217 @@ namespace DocumentFormat.OpenXml.Features;
 /// left to the writer.
 /// </para>
 /// <para>
-/// <see cref="Create"/> walks the tree once and checks every namespace it uses up front, so that a
-/// prefix the feature cannot be given is reported before the part is opened for writing - opening
-/// truncates it. Each answer is checked again as elements are written, because nothing in the
-/// contract requires a feature to answer the same prefix for a namespace every time.
+/// The rules are applied to the bindings reported to this instance, in any order. A writer reports
+/// them as it writes. A save that would truncate its target first reports the same bindings from
+/// the content it is about to write, so that a rejected prefix leaves the target untouched.
 /// </para>
+/// <para>Not thread safe. One instance serves one write.</para>
 /// </remarks>
 internal sealed class NamespacePrefixOverride
 {
     private readonly IOpenXmlNamespacePrefixFeature _feature;
-    private readonly IOpenXmlNamespaceResolver _resolver;
 
-    // Prefixes the tree declares itself, keyed by prefix.
-    private readonly Dictionary<string, string> _declared;
+    // The feature's answer for each namespace asked so far. Null when it does not claim the namespace.
+    private readonly Dictionary<string, string?> _answers = new(StringComparer.Ordinal);
 
-    // The prefix already checked for each namespace. Keyed by namespace and compared by prefix, so
-    // that a changed answer is checked afresh rather than waved through.
-    private readonly Dictionary<string, string> _validated = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Binding> _bindings = new(StringComparer.Ordinal);
 
-    private NamespacePrefixOverride(IOpenXmlNamespacePrefixFeature feature, IOpenXmlNamespaceResolver resolver, Dictionary<string, string> declared)
+    // Consecutive elements almost always share one namespace string instance, and consecutive
+    // qualified attributes one prefix and namespace, so a reference check skips the hashing.
+    private string? _lastNamespace;
+    private string? _lastAnswer;
+    private string? _lastObservedPrefix;
+    private string? _lastObservedNamespace;
+
+    // The namespace written as the default namespace on the start tag that is currently open.
+    private string? _openTagDefault;
+
+    private NamespacePrefixOverride(IOpenXmlNamespacePrefixFeature feature, IOpenXmlNamespaceResolver resolver)
     {
         _feature = feature;
-        _resolver = resolver;
-        _declared = declared;
+        Resolver = resolver;
     }
 
     /// <summary>
-    /// Gets the namespace resolver of the part being saved.
+    /// Gets the built-in prefix table of the content being written.
     /// </summary>
-    public IOpenXmlNamespaceResolver Resolver => _resolver;
+    public IOpenXmlNamespaceResolver Resolver { get; }
 
     /// <summary>
-    /// Gets the namespace declarations found in the tree, keyed by prefix. Where a prefix is declared
-    /// more than once the declaration nearest the root wins.
+    /// Creates the override for a write from <paramref name="features"/>, or returns
+    /// <see langword="null"/> when no <see cref="IOpenXmlNamespacePrefixFeature"/> is registered.
     /// </summary>
-    /// <remarks>
-    /// Collected while checking prefixes, and exposed so that the root does not walk the tree a
-    /// second time to hoist declarations onto itself.
-    /// </remarks>
-    public Dictionary<string, string> DeclaredNamespaces => _declared;
+    public static NamespacePrefixOverride? TryCreate(IFeatureCollection features)
+        => features.Get<IOpenXmlNamespacePrefixFeature>() is { } feature ? new(feature, features.GetNamespaceResolver()) : null;
+
+    public static NamespacePrefixOverride Create(IOpenXmlNamespacePrefixFeature feature, IOpenXmlNamespaceResolver resolver)
+        => new(feature, resolver);
 
     /// <summary>
-    /// Creates the override for the tree under <paramref name="root"/>, checking the prefix supplied
-    /// for every namespace the tree uses before anything is written.
+    /// Gets the prefix to write an element with: the feature's prefix for <paramref name="ns"/>, or
+    /// <paramref name="written"/> when the feature does not claim the namespace.
     /// </summary>
-    /// <exception cref="InvalidOperationException">A supplied prefix is already bound to another namespace.</exception>
-    /// <exception cref="XmlException">A supplied prefix is not a valid XML name.</exception>
-    public static NamespacePrefixOverride Create(OpenXmlElement root, IOpenXmlNamespacePrefixFeature feature, IOpenXmlNamespaceResolver resolver)
+    /// <param name="written">
+    /// The prefix the element would be written with. May be <see langword="null"/> when it is not
+    /// known yet, in which case it comes from a declaration or the built-in table.
+    /// </param>
+    /// <param name="ns">The namespace of the element.</param>
+    /// <exception cref="InvalidOperationException">The feature's prefix is bound to another namespace.</exception>
+    /// <exception cref="XmlException">The feature's prefix is not a valid XML name.</exception>
+    public string? ElementPrefix(string? written, string? ns)
     {
-        var declared = new Dictionary<string, string>(StringComparer.Ordinal);
-        var namespaces = new HashSet<string>(StringComparer.Ordinal);
+        _openTagDefault = null;
 
-        // Consecutive elements almost always share one namespace string instance, so a reference
-        // check skips hashing the URI for the vast majority of the tree.
-        string? previous = null;
-
-        Collect(root, declared, namespaces, ref previous);
-
-        foreach (var element in root.Descendants())
+        // A prefix cannot be bound to the empty namespace, so the feature is not asked about it.
+        if (string.IsNullOrEmpty(ns))
         {
-            Collect(element, declared, namespaces, ref previous);
+            return written;
         }
 
-        var result = new NamespacePrefixOverride(feature, resolver, declared);
-
-        foreach (var namespaceUri in namespaces)
+        if (!ReferenceEquals(ns, _lastNamespace))
         {
-            result.TryGetPrefix(namespaceUri, out _);
+            _lastAnswer = Answer(ns!);
+            _lastNamespace = ns;
         }
 
-        return result;
+        if (_lastAnswer is null)
+        {
+            Observe(written, ns!);
+            return written;
+        }
+
+        if (_lastAnswer.Length == 0)
+        {
+            _openTagDefault = ns;
+        }
+
+        return _lastAnswer;
     }
 
     /// <summary>
-    /// Attempts to get the prefix the feature supplies for <paramref name="namespaceUri"/>.
+    /// Records that the content binds <paramref name="prefix"/> to <paramref name="ns"/> by using
+    /// it on an element or attribute.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The supplied prefix is already bound to another namespace.</exception>
-    /// <exception cref="XmlException">The supplied prefix is not a valid XML name.</exception>
-    public bool TryGetPrefix(string namespaceUri, out string prefix)
+    /// <exception cref="InvalidOperationException">The feature supplied the prefix for another namespace.</exception>
+    public void Observe(string? prefix, string ns)
     {
-        if (_feature.TryGetPrefix(namespaceUri, out var overridden))
-        {
-            // Tolerate a third-party feature that reports success with a null prefix.
-            prefix = overridden ?? string.Empty;
-
-            if (prefix.Length > 0)
-            {
-                EnsureAvailable(namespaceUri, prefix);
-            }
-
-            return true;
-        }
-
-        prefix = string.Empty;
-        return false;
-    }
-
-    private static void Collect(OpenXmlElement element, Dictionary<string, string> declared, HashSet<string> namespaces, ref string? previous)
-    {
-        if (element.NamespaceDeclField is not null)
-        {
-            foreach (var declaration in element.NamespaceDeclField)
-            {
-                if (declaration.Key.Length > 0 && !declared.ContainsKey(declaration.Key))
-                {
-                    declared.Add(declaration.Key, declaration.Value);
-                }
-            }
-        }
-
-        var namespaceUri = element.NamespaceUri;
-
-        if (!ReferenceEquals(namespaceUri, previous) && !string.IsNullOrEmpty(namespaceUri))
-        {
-            namespaces.Add(namespaceUri);
-            previous = namespaceUri;
-        }
-    }
-
-    private void EnsureAvailable(string namespaceUri, string prefix)
-    {
-        if (_validated.TryGetValue(namespaceUri, out var checkedPrefix) && string.Equals(checkedPrefix, prefix, StringComparison.Ordinal))
+        if (string.IsNullOrEmpty(prefix) || (ReferenceEquals(prefix, _lastObservedPrefix) && ReferenceEquals(ns, _lastObservedNamespace)))
         {
             return;
         }
 
-        XmlConvert.VerifyNCName(prefix);
+        Bind(prefix!, ns, forced: false);
 
-        var boundTo = _resolver.LookupNamespace(prefix);
+        _lastObservedPrefix = prefix;
+        _lastObservedNamespace = ns;
+    }
 
-        if (boundTo is null)
+    /// <summary>
+    /// Records a namespace declaration on the start tag of the element last passed to
+    /// <see cref="ElementPrefix"/>. An empty <paramref name="prefix"/> declares the default namespace.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The declaration conflicts with a prefix the feature supplied.</exception>
+    public void ObserveDeclaration(string prefix, string ns)
+    {
+        if (prefix.Length > 0)
         {
-            _declared.TryGetValue(prefix, out boundTo);
+            Observe(prefix, ns);
+        }
+        else if (_openTagDefault is not null && !string.Equals(_openTagDefault, ns, StringComparison.Ordinal))
+        {
+            // The one default-namespace conflict the writer cannot resolve by itself: the element is
+            // written unprefixed in one namespace while its own start tag declares another as the default.
+            throw Reserved(prefix, _openTagDefault, ns);
+        }
+    }
+
+    private static InvalidOperationException Reserved(string prefix, string suppliedFor, string boundTo)
+        => new(SR.Format(ExceptionMessages.Fmt_NamespacePrefixIsReserved, prefix, suppliedFor, boundTo));
+
+    private string? Answer(string ns)
+    {
+        if (_answers.TryGetValue(ns, out var answer))
+        {
+            return answer;
         }
 
-        if (boundTo is not null && !string.Equals(boundTo, namespaceUri, StringComparison.Ordinal))
+        if (_feature.TryGetPrefix(ns, out var prefix))
         {
-            throw new InvalidOperationException(SR.Format(ExceptionMessages.Fmt_NamespacePrefixIsReserved, prefix, namespaceUri, boundTo));
+            // Tolerate a third-party feature that reports success with a null prefix.
+            answer = prefix ?? string.Empty;
+
+            if (answer.Length > 0)
+            {
+                XmlConvert.VerifyNCName(answer);
+
+                if (Resolver.LookupNamespace(answer) is { } builtIn && !string.Equals(builtIn, ns, StringComparison.Ordinal))
+                {
+                    throw Reserved(answer, ns, builtIn);
+                }
+
+                Bind(answer, ns, forced: true);
+            }
         }
 
-        _validated[namespaceUri] = prefix;
+        _answers.Add(ns, answer);
+
+        return answer;
+    }
+
+    private void Bind(string prefix, string ns, bool forced)
+    {
+        if (!_bindings.TryGetValue(prefix, out var binding))
+        {
+            _bindings.Add(prefix, new Binding(ns, forced, other: null));
+        }
+        else if (string.Equals(binding.Namespace, ns, StringComparison.Ordinal))
+        {
+            if (forced)
+            {
+                if (binding.Other is not null)
+                {
+                    throw Reserved(prefix, ns, binding.Other);
+                }
+
+                _bindings[prefix] = new Binding(ns, forced: true, other: null);
+            }
+        }
+        else if (binding.Forced)
+        {
+            throw Reserved(prefix, binding.Namespace, ns);
+        }
+        else if (forced)
+        {
+            throw Reserved(prefix, ns, binding.Namespace);
+        }
+        else if (binding.Other is null)
+        {
+            _bindings[prefix] = new Binding(binding.Namespace, forced: false, other: ns);
+        }
+    }
+
+    private readonly struct Binding
+    {
+        public Binding(string ns, bool forced, string? other)
+        {
+            Namespace = ns;
+            Forced = forced;
+            Other = other;
+        }
+
+        public string Namespace { get; }
+
+        /// <summary>
+        /// Gets a value indicating whether the feature supplied the prefix for <see cref="Namespace"/>.
+        /// </summary>
+        public bool Forced { get; }
+
+        /// <summary>
+        /// Gets a second namespace the content binds the prefix to, if any. Content may rebind its own
+        /// prefixes freely. This is kept so that the feature supplying the prefix later is rejected
+        /// whichever of the two namespaces it is for, and the outcome does not depend on the order
+        /// in which bindings are reported.
+        /// </summary>
+        public string? Other { get; }
     }
 }

@@ -1105,6 +1105,39 @@ namespace DocumentFormat.OpenXml
             => xmlWriter is NamespacePrefixOverrideXmlWriter overrideWriter ? overrideWriter.Resolver : NamespaceResolver;
 
         /// <summary>
+        /// Reports the prefixes this element binds when it is written, without writing it: its own
+        /// name, its namespace declarations, and its attributes that carry a prefix of their own.
+        /// </summary>
+        /// <remarks>
+        /// A known element or attribute is written with a prefix taken from a declaration in scope or
+        /// from the built-in table. The override sees the former here and consults the latter itself,
+        /// so only an unknown element or attribute brings a prefix that has to be reported.
+        /// </remarks>
+        internal void ReportPrefixBindings(NamespacePrefixOverride prefixOverride)
+        {
+            prefixOverride.ElementPrefix(this is OpenXmlUnknownElement ? Prefix : null, NamespaceUri);
+
+            if (NamespaceDeclField is not null)
+            {
+                foreach (var declaration in NamespaceDeclField)
+                {
+                    prefixOverride.ObserveDeclaration(declaration.Key, declaration.Value);
+                }
+            }
+
+            if (ExtendedAttributesField is not null)
+            {
+                foreach (var attribute in ExtendedAttributesField)
+                {
+                    if (!string.IsNullOrEmpty(attribute.NamespaceUri))
+                    {
+                        prefixOverride.Observe(attribute.Prefix, attribute.NamespaceUri);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
         /// Appends each element from a list of elements to the end of the current element's list of child elements.
         /// </summary>
         /// <param name="newChildren">The list that contains the OpenXmlElement elements to be appended.</param>

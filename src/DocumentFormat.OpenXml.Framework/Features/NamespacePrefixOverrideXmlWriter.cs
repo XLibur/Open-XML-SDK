@@ -1,14 +1,15 @@
 // Copyright (c) Microsoft. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-using System.Collections.Generic;
+using System.Text;
 using System.Xml;
 
 namespace DocumentFormat.OpenXml.Features;
 
 /// <summary>
-/// An <see cref="XmlWriter"/> decorator that applies a <see cref="NamespacePrefixOverride"/> to the
-/// elements written through it.
+/// An <see cref="XmlWriter"/> decorator that applies a <see cref="NamespacePrefixOverride"/> to
+/// everything written through it. Element prefixes are forced. Attributes and namespace declarations
+/// pass through, and the prefixes they bind are reported to the override.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -36,6 +37,10 @@ internal sealed class NamespacePrefixOverrideXmlWriter : ForwardingXmlWriter
 {
     private readonly NamespacePrefixOverride _override;
 
+    // The namespace declaration being written, whose value arrives in separate calls.
+    private string? _declaredPrefix;
+    private StringBuilder? _declaredNamespace;
+
     public NamespacePrefixOverrideXmlWriter(XmlWriter writer, NamespacePrefixOverride @override)
         : base(writer)
     {
@@ -54,18 +59,38 @@ internal sealed class NamespacePrefixOverrideXmlWriter : ForwardingXmlWriter
     /// </remarks>
     internal IOpenXmlNamespaceResolver Resolver => _override.Resolver;
 
-    /// <summary>
-    /// Gets the namespace declarations the override collected from the tree, keyed by prefix.
-    /// </summary>
-    internal Dictionary<string, string> DeclaredNamespaces => _override.DeclaredNamespaces;
-
     public override void WriteStartElement(string? prefix, string localName, string? ns)
-    {
-        // The empty namespace is excluded deliberately: a prefix cannot be bound to it, so honoring
-        // a feature that answered for it would produce "Cannot use a prefix with an empty namespace".
-        var resolved = !string.IsNullOrEmpty(ns) && _override.TryGetPrefix(ns!, out var overridden) ? overridden : prefix;
+        => Inner.WriteStartElement(_override.ElementPrefix(prefix, ns), localName, ns);
 
-        Inner.WriteStartElement(resolved, localName, ns);
+    public override void WriteStartAttribute(string? prefix, string localName, string? ns)
+    {
+        _declaredPrefix = ObserveAttribute(prefix, localName, ns);
+        _declaredNamespace?.Clear();
+
+        Inner.WriteStartAttribute(prefix, localName, ns);
+    }
+
+    public override void WriteString(string? text)
+    {
+        if (_declaredPrefix is not null)
+        {
+            (_declaredNamespace ??= new StringBuilder()).Append(text);
+        }
+
+        Inner.WriteString(text);
+    }
+
+    public override void WriteEndAttribute()
+    {
+        // Reported before the inner writer ends the attribute, so that a conflict is described by
+        // this feature's message rather than by the writer's.
+        if (_declaredPrefix is { } declaredPrefix)
+        {
+            _declaredPrefix = null;
+            _override.ObserveDeclaration(declaredPrefix, _declaredNamespace?.ToString() ?? string.Empty);
+        }
+
+        Inner.WriteEndAttribute();
     }
 
     /// <summary>
@@ -73,5 +98,30 @@ internal sealed class NamespacePrefixOverrideXmlWriter : ForwardingXmlWriter
     /// </summary>
     public override void Close()
     {
+    }
+
+    /// <summary>
+    /// Reports the prefix of a qualified attribute to the override. A namespace declaration is not
+    /// reported here, because its namespace is the value still to come; the prefix it declares is
+    /// returned instead.
+    /// </summary>
+    private string? ObserveAttribute(string? prefix, string localName, string? ns)
+    {
+        if (string.IsNullOrEmpty(prefix))
+        {
+            return localName == OpenXmlElementContext.XmlnsPrefix ? string.Empty : null;
+        }
+
+        if (prefix == OpenXmlElementContext.XmlnsPrefix)
+        {
+            return localName;
+        }
+
+        if (!string.IsNullOrEmpty(ns))
+        {
+            _override.Observe(prefix, ns!);
+        }
+
+        return null;
     }
 }
