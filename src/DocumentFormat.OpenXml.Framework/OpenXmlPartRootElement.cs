@@ -189,7 +189,7 @@ namespace DocumentFormat.OpenXml
 
             // Checked before the part is opened: opening truncates it, and a prefix the registered
             // feature cannot be given is reported while the previous content is still intact.
-            var prefixOverride = CheckNamespacePrefixes(out var declarations);
+            var prefixOverride = CheckNamespacePrefixes(openXmlPart.Features, out var declarations);
 
             // If we're saving the existing root to the the part, we don't need to unload the root as they're already equal
             using var partStream = openXmlPart.GetStream(FileMode.Create, unloadRootOnChange: !ReferenceEquals(this, openXmlPart.PartRootElement));
@@ -205,7 +205,7 @@ namespace DocumentFormat.OpenXml
         /// </param>
         public void Save(Stream stream)
         {
-            var prefixOverride = CheckNamespacePrefixes(out var declarations);
+            var prefixOverride = CheckNamespacePrefixes(Features, out var declarations);
 
             Save(stream, prefixOverride, declarations);
         }
@@ -233,11 +233,8 @@ namespace DocumentFormat.OpenXml
 
                 WriteToCore(overrideWriter ?? (XmlWriter)xmlWriter, declarations);
 
-                // Do not call WriteEndDocument if this root element is not parsed.
-                // In that case, the WriteTo() will just call WriteRaw() with the raw xml,
-                // so no WriteStartElement() needs to be called. Since the XmlWriter will
-                // still on document start state. Call WriteEndDocument() will cause exception.
-                // Under a prefix override the raw xml is copied element by element instead.
+                // An unparsed root written verbatim leaves the writer in its start state, where
+                // WriteEndDocument throws. Under an override it is copied element by element.
                 if (XmlParsed || prefixOverride is not null)
                 {
                     xmlWriter.WriteEndDocument();
@@ -305,7 +302,7 @@ namespace DocumentFormat.OpenXml
             // decorator forces the prefix as each element is written, which the writer's namespace
             // scope cannot undo, and costs a single feature lookup per save when none is registered.
             // A writer that is already the decorator carries the override of the write in progress.
-            if (xmlWriter is not NamespacePrefixOverrideXmlWriter && CheckNamespacePrefixes(out var declarations) is { } prefixOverride)
+            if (xmlWriter is not NamespacePrefixOverrideXmlWriter && CheckNamespacePrefixes(Features, out var declarations) is { } prefixOverride)
             {
                 using var overrideWriter = new NamespacePrefixOverrideXmlWriter(xmlWriter, prefixOverride);
 
@@ -322,15 +319,16 @@ namespace DocumentFormat.OpenXml
         /// the tree binds, so that a prefix the feature cannot be given is rejected before anything
         /// is written. Returns <see langword="null"/> when no feature is registered.
         /// </summary>
+        /// <param name="features">The features of the part being written, which hold the registered feature.</param>
         /// <param name="declarations">
         /// The namespace declarations of the descendants, which the same walk collects for
         /// <see cref="WriteNamespaceAtributes"/>.
         /// </param>
-        private NamespacePrefixOverride? CheckNamespacePrefixes(out Dictionary<string, string>? declarations)
+        private NamespacePrefixOverride? CheckNamespacePrefixes(IFeatureCollection features, out Dictionary<string, string>? declarations)
         {
             declarations = null;
 
-            if (NamespacePrefixOverride.TryCreate(Features) is not { } prefixOverride)
+            if (NamespacePrefixOverride.TryCreate(features) is not { } prefixOverride)
             {
                 return null;
             }
@@ -342,9 +340,8 @@ namespace DocumentFormat.OpenXml
             }
             else
             {
-                // An unparsed root is raw XML the caller supplied. Reading it, rather than parsing
-                // it into a typed tree, is enough to learn its prefixes and to find out that it is
-                // not well formed while the target is still untouched.
+                // Read, not parsed into a typed tree: enough to learn its prefixes, and malformed
+                // XML is reported before the target is truncated.
                 using var reader = NamespacePrefixOverrideXmlWriter.CreateCopyReader(new StringReader(RawOuterXml));
 
                 prefixOverride.ObserveAll(reader);

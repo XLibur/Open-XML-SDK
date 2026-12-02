@@ -155,7 +155,7 @@ namespace DocumentFormat.OpenXml.Framework.Tests
         public void AnUnparsedRootThatCannotBeWrittenLeavesThePartAsItWas(string raw, Type expected)
         {
             using var stream = new MemoryStream();
-            using var document = SpreadsheetDocument.Create(stream, SpreadsheetDocumentType.Workbook);
+            using var document = SpreadsheetDocument.Create(stream, SpreadsheetDocumentType.Workbook, autoSave: false);
 
             var worksheetPart = AddWorksheetPart(document, feature: null);
             worksheetPart.Worksheet = NewWorksheet();
@@ -170,9 +170,6 @@ namespace DocumentFormat.OpenXml.Framework.Tests
             {
                 Assert.Equal(Declaration + PrefixedWorksheet, ReadAll(partStream));
             }
-
-            // Cleared so that disposing the document does not fail the same way.
-            document.Features.Set<IOpenXmlNamespacePrefixFeature>(null);
         }
 
         [Fact]
@@ -292,6 +289,38 @@ namespace DocumentFormat.OpenXml.Framework.Tests
                 new[] { new KeyValuePair<string, string>("ss", "urn:vendor") }));
         }
 #endif
+
+        [Fact]
+        public void APrefixOfXmlnsIsRejectedWhileThePartIsIntact()
+        {
+            using var stream = new MemoryStream();
+            using var document = SpreadsheetDocument.Create(stream, SpreadsheetDocumentType.Workbook, autoSave: false);
+
+            var worksheetPart = AddWorksheetPart(document, feature: null);
+            worksheetPart.Worksheet = NewWorksheet();
+            worksheetPart.Worksheet.Save();
+
+            document.Features.SetNamespacePrefixOverride(ns => ns == S ? "xmlns" : null);
+
+            Assert.Throws<InvalidOperationException>(() => worksheetPart.Worksheet.Save());
+
+            using var partStream = worksheetPart.GetStream(FileMode.Open, FileAccess.Read);
+            Assert.Equal(Declaration + PrefixedWorksheet, ReadAll(partStream));
+        }
+
+        [Fact]
+        public void ARootSavedToAnotherPartTakesThatPartsFeature()
+        {
+            using var stream = new MemoryStream();
+            using var document = SpreadsheetDocument.Create(stream, SpreadsheetDocumentType.Workbook, autoSave: false);
+
+            var worksheetPart = AddWorksheetPart(document, OpenXmlNamespacePrefix.DefaultFor(S));
+
+            NewWorksheet().Save(worksheetPart);
+
+            using var partStream = worksheetPart.GetStream(FileMode.Open, FileAccess.Read);
+            Assert.Equal(Declaration + DefaultWorksheet, ReadAll(partStream));
+        }
 
         private static Worksheet NewWorksheet()
             => new(new SheetData(new Row(new Cell { CellReference = "A1" })));

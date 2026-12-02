@@ -163,8 +163,6 @@ namespace DocumentFormat.OpenXml
             _xmlWriter = CreateWriter(partStream, xmlWriterSettings, prefixOverride);
         }
 
-        // Every write goes through the one writer created here, so decorating it is all it takes
-        // for a prefix override to apply to each of them.
         private static XmlWriter CreateWriter(Stream partStream, XmlWriterSettings settings, NamespacePrefixOverride? prefixOverride)
         {
             var writer = XmlWriter.Create(partStream, settings);

@@ -73,14 +73,15 @@ public static class NamespacePrefixFeatureExtensions
     /// <para>
     /// Only parts that hold Open XML markup are considered, which are those with a content type of
     /// the form <c>application/vnd.*+xml</c>. Custom XML data, images and other embedded content are
-    /// left alone. A part whose root element is loaded is skipped, because saving it applies the
-    /// feature. A part in which no element would get a different prefix is not written, so its
+    /// left alone. A part whose root element is loaded is skipped, because saving that root applies
+    /// the feature. A part in which no element would get a different prefix is not written, so its
     /// stored bytes are untouched and calling this method again changes nothing.
     /// </para>
     /// <para>
     /// The XML is copied as it is read and is not parsed into typed elements, so content the SDK
     /// does not model is kept. The copy is not byte for byte: a rewritten part is encoded as UTF-8,
-    /// and details such as attribute quotes and the form of an empty element are normalized.
+    /// details such as attribute quotes and the form of an empty element are normalized, and a
+    /// carriage return in text is written as a line feed, as any save of a typed tree does.
     /// </para>
     /// <para>
     /// Each part is rewritten on its own. When a part is rejected, that part and the parts after it

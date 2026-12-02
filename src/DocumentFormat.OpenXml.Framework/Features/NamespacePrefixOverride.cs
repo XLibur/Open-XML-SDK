@@ -30,9 +30,11 @@ namespace DocumentFormat.OpenXml.Features;
 /// </remarks>
 internal sealed class NamespacePrefixOverride
 {
+    private const string XmlnsNamespace = "http://www.w3.org/2000/xmlns/";
+
     private readonly IOpenXmlNamespacePrefixFeature _feature;
 
-    // The feature's answer for each namespace asked so far. Null when it does not claim the namespace.
+    // A null value: the feature does not claim the namespace.
     private readonly Dictionary<string, string?> _answers = new(StringComparer.Ordinal);
 
     private readonly Dictionary<string, Binding> _bindings = new(StringComparer.Ordinal);
@@ -44,8 +46,7 @@ internal sealed class NamespacePrefixOverride
     private string? _lastObservedPrefix;
     private string? _lastObservedNamespace;
 
-    // The namespace written as the default namespace on the start tag that is currently open.
-    private string? _openTagDefault;
+    private string? _openStartTagDefaultNamespace;
 
     private NamespacePrefixOverride(IOpenXmlNamespacePrefixFeature feature, IOpenXmlNamespaceResolver resolver)
     {
@@ -81,7 +82,7 @@ internal sealed class NamespacePrefixOverride
     /// <exception cref="XmlException">The feature's prefix is not a valid XML name.</exception>
     public string? ElementPrefix(string? written, string? ns)
     {
-        _openTagDefault = null;
+        _openStartTagDefaultNamespace = null;
 
         // A prefix cannot be bound to the empty namespace, so the feature is not asked about it.
         if (string.IsNullOrEmpty(ns))
@@ -103,7 +104,7 @@ internal sealed class NamespacePrefixOverride
 
         if (_lastAnswer.Length == 0)
         {
-            _openTagDefault = ns;
+            _openStartTagDefaultNamespace = ns;
         }
 
         return _lastAnswer;
@@ -195,11 +196,11 @@ internal sealed class NamespacePrefixOverride
         {
             Observe(prefix, ns);
         }
-        else if (_openTagDefault is not null && !string.Equals(_openTagDefault, ns, StringComparison.Ordinal))
+        else if (_openStartTagDefaultNamespace is not null && !string.Equals(_openStartTagDefaultNamespace, ns, StringComparison.Ordinal))
         {
             // The one default-namespace conflict the writer cannot resolve by itself: the element is
             // written unprefixed in one namespace while its own start tag declares another as the default.
-            throw Reserved(prefix, _openTagDefault, ns);
+            throw Reserved(prefix, _openStartTagDefaultNamespace, ns);
         }
     }
 
@@ -221,6 +222,12 @@ internal sealed class NamespacePrefixOverride
             if (answer.Length > 0)
             {
                 XmlConvert.VerifyNCName(answer);
+
+                // The built-in table maps xml but not xmlns, which is bound by XML Namespaces 1.0 itself.
+                if (string.Equals(answer, "xmlns", StringComparison.Ordinal))
+                {
+                    throw Reserved(answer, ns, XmlnsNamespace);
+                }
 
                 if (Resolver.LookupNamespace(answer) is { } builtIn && !string.Equals(builtIn, ns, StringComparison.Ordinal))
                 {

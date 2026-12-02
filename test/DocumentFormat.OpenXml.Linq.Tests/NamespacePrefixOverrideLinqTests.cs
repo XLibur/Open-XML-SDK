@@ -78,7 +78,7 @@ namespace DocumentFormat.OpenXml.Linq.Tests
         public void ARejectedPrefixLeavesThePartAsItWas()
         {
             using var stream = new MemoryStream();
-            using var document = SpreadsheetDocument.Create(stream, SpreadsheetDocumentType.Workbook);
+            using var document = SpreadsheetDocument.Create(stream, SpreadsheetDocumentType.Workbook, autoSave: false);
 
             var worksheetPart = AddWorksheetPart(document, feature: null);
             worksheetPart.SetXElement(PrefixedWorksheet);
@@ -95,9 +95,6 @@ namespace DocumentFormat.OpenXml.Linq.Tests
             {
                 Assert.Equal("<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?><x:worksheet xmlns:x=\"" + S + "\"><x:sheetData><x:row r=\"1\" /></x:sheetData></x:worksheet>", reader.ReadToEnd());
             }
-
-            // Cleared so that disposing the document does not fail the same way.
-            document.Features.Set<IOpenXmlNamespacePrefixFeature>(null);
         }
 
         private static string SaveXElement(XElement root, IOpenXmlNamespacePrefixFeature? feature)
