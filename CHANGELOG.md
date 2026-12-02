@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Added `OpenXmlPartWriterSettings.NamespacePrefixes` to pass an `IOpenXmlNamespacePrefixFeature` to an `OpenXmlPartWriter` created over a stream, which has no package to take the feature from.
 - Added `RewriteNamespacePrefixes()` on `OpenXmlPackage` to apply the registered `IOpenXmlNamespacePrefixFeature` to the parts of an opened package that were never loaded, which a save does not write.
 
+### Breaking Changes
+
+- .NET Framework 3.5 and 4.0 are no longer supported platforms. The packages no longer include `net35` or `net40` builds, so projects that target .NET Framework 3.5 through 4.5.x cannot install new versions. .NET Framework 4.6 and later, including 4.7.2 and 4.8, use the `net46` build.
+
 ## [3.4.1] - 2026-01-06
 
 ### Added
