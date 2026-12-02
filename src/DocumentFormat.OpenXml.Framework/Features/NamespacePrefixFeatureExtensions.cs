@@ -129,7 +129,7 @@ public static class NamespacePrefixFeatureExtensions
 
         stored.Position = 0;
 
-        using (var reader = NamespacePrefixOverrideXmlWriter.CreateCopyReader(stored))
+        using (var reader = NamespacePrefixOverrideXmlWriter.CreateCopyReader(stored, part.MaxCharactersInPart))
         {
             if (!prefixOverride.ObserveAll(reader))
             {
@@ -142,7 +142,7 @@ public static class NamespacePrefixFeatureExtensions
         using var target = part.GetStream(FileMode.Create, FileAccess.Write);
         using var xmlWriter = new XmlDOMTextWriter(target, new XmlWriterSettings { Encoding = new UTF8Encoding(false) });
         using var overrideWriter = new NamespacePrefixOverrideXmlWriter(xmlWriter, prefixOverride);
-        using var copy = NamespacePrefixOverrideXmlWriter.CreateCopyReader(stored);
+        using var copy = NamespacePrefixOverrideXmlWriter.CreateCopyReader(stored, part.MaxCharactersInPart);
 
         overrideWriter.WriteDocument(copy);
     }

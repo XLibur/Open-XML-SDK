@@ -44,9 +44,10 @@ internal sealed class NamespacePrefixOverrideXmlWriter : ForwardingXmlWriter
     // A namespace declaration is held back until its value, the namespace, has arrived, and is
     // sent on only once the override has accepted it. A rejected declaration then leaves the inner
     // writer between two attributes, where it can still be closed, rather than inside one.
-    private string? _declaredPrefix;
-    private string? _declaredNamespace;
-    private string? _xmlnsAttributeNamespace;
+    private string? _heldPrefix;
+    private string? _heldLocalName;
+    private string? _heldNamespace;
+    private string? _heldValue;
 
     /// <param name="writer">The writer to decorate.</param>
     /// <param name="override">The override of the write that <paramref name="writer"/> serves.</param>
@@ -82,8 +83,13 @@ internal sealed class NamespacePrefixOverrideXmlWriter : ForwardingXmlWriter
         => XmlReader.Create(xml, OpenXmlElementContext.CreateDefaultXmlReaderSettings());
 
     /// <inheritdoc cref="CreateCopyReader(TextReader)"/>
-    internal static XmlReader CreateCopyReader(Stream xml)
-        => XmlReader.Create(xml, OpenXmlElementContext.CreateDefaultXmlReaderSettings());
+    internal static XmlReader CreateCopyReader(Stream xml, long maxCharactersInDocument)
+    {
+        var settings = OpenXmlElementContext.CreateDefaultXmlReaderSettings();
+        settings.MaxCharactersInDocument = maxCharactersInDocument;
+
+        return XmlReader.Create(xml, settings);
+    }
 
     /// <summary>
     /// Writes XML that exists only as text, with the override applied. The copy is lexical: the
@@ -137,54 +143,46 @@ internal sealed class NamespacePrefixOverrideXmlWriter : ForwardingXmlWriter
 
     public override void WriteStartAttribute(string? prefix, string localName, string? ns)
     {
-        _declaredPrefix = NamespacePrefixOverride.DeclaredPrefix(prefix, localName);
-
-        if (_declaredPrefix is null)
+        if (NamespacePrefixOverride.DeclaredPrefix(prefix, localName) is null)
         {
             _override.Observe(prefix, ns);
             Inner.WriteStartAttribute(prefix, localName, ns);
         }
         else
         {
-            _xmlnsAttributeNamespace = ns;
-            _declaredNamespace = null;
+            _heldPrefix = prefix;
+            _heldLocalName = localName;
+            _heldNamespace = ns;
+            _heldValue = null;
         }
     }
 
     public override void WriteString(string? text)
     {
-        if (_declaredPrefix is null)
+        if (_heldLocalName is null)
         {
             Inner.WriteString(text);
         }
         else
         {
-            _declaredNamespace += text;
+            _heldValue += text;
         }
     }
 
     public override void WriteEndAttribute()
     {
-        if (_declaredPrefix is not { } declaredPrefix)
+        if (_heldLocalName is not { } localName)
         {
             Inner.WriteEndAttribute();
             return;
         }
 
-        var declaredNamespace = _declaredNamespace ?? string.Empty;
+        var declaredNamespace = _heldValue ?? string.Empty;
 
-        _declaredPrefix = null;
-        _override.ObserveDeclaration(declaredPrefix, declaredNamespace);
+        _heldLocalName = null;
+        _override.ObserveDeclaration(NamespacePrefixOverride.DeclaredPrefix(_heldPrefix, localName)!, declaredNamespace);
 
-        if (declaredPrefix.Length == 0)
-        {
-            Inner.WriteStartAttribute(string.Empty, OpenXmlElementContext.XmlnsPrefix, _xmlnsAttributeNamespace);
-        }
-        else
-        {
-            Inner.WriteStartAttribute(OpenXmlElementContext.XmlnsPrefix, declaredPrefix, _xmlnsAttributeNamespace);
-        }
-
+        Inner.WriteStartAttribute(_heldPrefix, localName, _heldNamespace);
         Inner.WriteString(declaredNamespace);
         Inner.WriteEndAttribute();
     }

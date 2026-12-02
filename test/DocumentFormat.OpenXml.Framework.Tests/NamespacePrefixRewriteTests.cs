@@ -5,11 +5,15 @@ using DocumentFormat.OpenXml.Features;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Xml;
+using System.Xml.Linq;
 using Xunit;
+
+using static DocumentFormat.OpenXml.Tests.TestAssets;
 
 namespace DocumentFormat.OpenXml.Framework.Tests
 {
@@ -150,8 +154,86 @@ namespace DocumentFormat.OpenXml.Framework.Tests
         }
 
         [Fact]
+        public void TheSizeLimitOfThePackageAppliesToARewrite()
+        {
+            using var stream = CreatePackage(Utf8.GetBytes(Stored));
+
+            using (var document = SpreadsheetDocument.Open(stream, isEditable: true, new OpenSettings { MaxCharactersInPart = 20 }))
+            {
+                document.Features.SetNamespacePrefixOverride(OpenXmlNamespacePrefix.DefaultFor(S));
+
+                Assert.Throws<XmlException>(() => document.RewriteNamespacePrefixes());
+            }
+
+            Assert.Equal(Stored, Utf8.GetString(ReadPart(stream, WorksheetUri)));
+        }
+
+        [Theory]
+        [InlineData(TestFiles.Complex0docx, "http://schemas.openxmlformats.org/wordprocessingml/2006/main", "", "/word/document.xml", "<document ")]
+        [InlineData(TestFiles.Excel14, S, "ss", "/xl/workbook.xml", "<ss:workbook ")]
+        [InlineData(TestFiles.Presentation, "http://schemas.openxmlformats.org/presentationml/2006/main", "", "/ppt/presentation.xml", "<presentation ")]
+        public void ADocumentWrittenByOfficeKeepsItsContent(string file, string ns, string prefix, string mainPart, string mainRoot)
+        {
+            using var stream = (MemoryStream)GetStream(file, isEditable: true);
+
+            var before = ReadMarkup(stream);
+
+            using (var package = Open(stream, file))
+            {
+                package.Features.SetNamespacePrefixOverride(candidate => candidate == ns ? prefix : null);
+                package.RewriteNamespacePrefixes();
+            }
+
+            var after = ReadMarkup(stream);
+
+            Assert.Contains(mainRoot, Utf8.GetString(ReadPart(stream, mainPart)), StringComparison.Ordinal);
+            Assert.Equal(before.Keys, after.Keys);
+
+            foreach (var uri in before.Keys)
+            {
+                Assert.True(XNode.DeepEquals(before[uri], after[uri]), uri);
+            }
+
+            using (var package = Open(stream, file))
+            {
+                Assert.All(package.GetAllParts(), part => _ = part.RootElement?.Descendants().Count());
+            }
+        }
+
+        [Fact]
         public void RewriteNamespacePrefixesRejectsANullPackage()
             => Assert.Throws<ArgumentNullException>(() => ((OpenXmlPackage)null!).RewriteNamespacePrefixes());
+
+        private static OpenXmlPackage Open(MemoryStream stream, string file)
+            => Path.GetExtension(file) switch
+            {
+                ".docx" => WordprocessingDocument.Open(stream, isEditable: true),
+                ".pptx" => PresentationDocument.Open(stream, isEditable: true),
+                _ => SpreadsheetDocument.Open(stream, isEditable: true),
+            };
+
+        // The markup of every part as names and values, without the namespace declarations, which
+        // are the one thing a rewrite is expected to add to.
+        private static SortedDictionary<string, XDocument> ReadMarkup(MemoryStream stream)
+        {
+            stream.Position = 0;
+
+            using var package = System.IO.Packaging.Package.Open(stream, FileMode.Open, FileAccess.Read);
+
+            var markup = new SortedDictionary<string, XDocument>(StringComparer.Ordinal);
+
+            foreach (var part in package.GetParts().Where(part => part.ContentType.EndsWith("+xml", StringComparison.Ordinal)))
+            {
+                using var partStream = part.GetStream();
+
+                var document = XDocument.Load(partStream, LoadOptions.PreserveWhitespace);
+                document.Descendants().Attributes().Where(attribute => attribute.IsNamespaceDeclaration).Remove();
+
+                markup.Add(part.Uri.OriginalString, document);
+            }
+
+            return markup;
+        }
 
         private static void Rewrite(MemoryStream stream, IOpenXmlNamespacePrefixFeature? feature)
         {
