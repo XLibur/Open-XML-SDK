@@ -192,14 +192,17 @@ namespace DocumentFormat.OpenXml
                 throw new ArgumentNullException(nameof(openXmlPart));
             }
 
+            var events = RaiseSaving();
+
             // Checked before the part is opened: opening truncates it, and a prefix the registered
-            // feature cannot be given is reported while the previous content is still intact.
+            // feature cannot be given is reported while the previous content is still intact. It runs
+            // after Saving, so that what a subscriber changes is checked too.
             var prefixOverride = CheckNamespacePrefixes(openXmlPart.Features, out var declarations);
 
             // If we're saving the existing root to the the part, we don't need to unload the root as they're already equal
             using var partStream = openXmlPart.GetStream(FileMode.Create, unloadRootOnChange: !ReferenceEquals(this, openXmlPart.PartRootElement));
 
-            Save(partStream, prefixOverride, declarations);
+            Save(partStream, prefixOverride, declarations, events);
         }
 
         /// <summary>
@@ -210,12 +213,21 @@ namespace DocumentFormat.OpenXml
         /// </param>
         public void Save(Stream stream)
         {
+            var events = RaiseSaving();
             var prefixOverride = CheckNamespacePrefixes(Features, out var declarations);
 
-            Save(stream, prefixOverride, declarations);
+            Save(stream, prefixOverride, declarations, events);
         }
 
-        private void Save(Stream stream, NamespacePrefixOverride? prefixOverride, Dictionary<string, string>? declarations)
+        private IPartRootEventsFeature? RaiseSaving()
+        {
+            var events = Features.Get<IPartRootEventsFeature>();
+            events?.OnChange(EventType.Saving, OpenXmlPart);
+
+            return events;
+        }
+
+        private void Save(Stream stream, NamespacePrefixOverride? prefixOverride, Dictionary<string, string>? declarations, IPartRootEventsFeature? events)
         {
             var settings = new XmlWriterSettings
             {
@@ -224,9 +236,6 @@ namespace DocumentFormat.OpenXml
                 // We use UTF8 with no BOM as some viewers that consume documents cannot handle the BOM
                 Encoding = new UTF8Encoding(false),
             };
-
-            var events = Features.Get<IPartRootEventsFeature>();
-            events?.OnChange(EventType.Saving, OpenXmlPart);
 
             using (var xmlWriter = new XmlDOMTextWriter(stream, settings))
             using (var overrideWriter = prefixOverride is null ? null : new NamespacePrefixOverrideXmlWriter(xmlWriter, prefixOverride))
@@ -332,6 +341,11 @@ namespace DocumentFormat.OpenXml
 
         private void WriteDecided(XmlWriter xmlWriter, Dictionary<string, string>? declarations)
         {
+            // Restored rather than cleared: a WriteTo override can save this root again before it
+            // calls the base, and the outer write keeps its own decision.
+            var outerDecided = _prefixesDecided;
+            var outerDeclarations = _decidedDeclarations;
+
             _prefixesDecided = true;
             _decidedDeclarations = declarations;
 
@@ -341,8 +355,8 @@ namespace DocumentFormat.OpenXml
             }
             finally
             {
-                _prefixesDecided = false;
-                _decidedDeclarations = null;
+                _prefixesDecided = outerDecided;
+                _decidedDeclarations = outerDeclarations;
             }
         }
 

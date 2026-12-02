@@ -7,6 +7,7 @@ using DocumentFormat.OpenXml.Spreadsheet;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 #if FEATURE_ASYNC_SAX_XML
 using System.Threading.Tasks;
@@ -409,6 +410,75 @@ namespace DocumentFormat.OpenXml.Framework.Tests
             }));
         }
 
+        [Fact]
+        public void AnUnknownChildKeptInsideALeafIsCheckedWhileThePartIsIntact()
+        {
+            using var stream = new MemoryStream();
+            using var document = SpreadsheetDocument.Create(stream, SpreadsheetDocumentType.Workbook, autoSave: false);
+
+            var worksheetPart = AddWorksheetPart(document, feature: null);
+            worksheetPart.Worksheet = NewWorksheet();
+            worksheetPart.Worksheet.Save();
+
+            document.Features.SetNamespacePrefixOverride(ns => ns == S ? "ss" : null);
+
+            var worksheet = new Worksheet("<x:worksheet xmlns:x='" + S + "'><x:sheetFormatPr defaultRowHeight='15'>"
+                + "<v:extra xmlns:v='urn:vendor' xmlns:ss='urn:other'/></x:sheetFormatPr><x:sheetData/></x:worksheet>");
+            _ = worksheet.Descendants().Count();
+            worksheetPart.Worksheet = worksheet;
+
+            Assert.Throws<InvalidOperationException>(() => worksheetPart.Worksheet.Save());
+
+            using var partStream = worksheetPart.GetStream(FileMode.Open, FileAccess.Read);
+            Assert.Equal(Declaration + PrefixedWorksheet, ReadAll(partStream));
+        }
+
+        [Fact]
+        public void WhatASavingSubscriberAddsIsCheckedWhileThePartIsIntact()
+        {
+            using var stream = new MemoryStream();
+            using var document = SpreadsheetDocument.Create(stream, SpreadsheetDocumentType.Workbook, autoSave: false);
+
+            var worksheetPart = AddWorksheetPart(document, feature: null);
+            worksheetPart.Worksheet = NewWorksheet();
+            worksheetPart.Worksheet.Save();
+
+            document.AddPartRootEventsFeature();
+            document.Features.Get<IPartRootEventsFeature>()!.Change += args =>
+            {
+                if (args.Type == EventType.Saving)
+                {
+                    worksheetPart.Worksheet.AddNamespaceDeclaration("ss", "urn:vendor");
+                }
+            };
+
+            document.Features.SetNamespacePrefixOverride(ns => ns == S ? "ss" : null);
+
+            Assert.Throws<InvalidOperationException>(() => worksheetPart.Worksheet.Save());
+
+            using var partStream = worksheetPart.GetStream(FileMode.Open, FileAccess.Read);
+            Assert.Equal(Declaration + PrefixedWorksheet, ReadAll(partStream));
+        }
+
+        [Fact]
+        public void ASaveInsideAWriteToOverrideKeepsTheOuterWritersPrefixes()
+        {
+            using var sourceStream = new MemoryStream();
+            using var source = SpreadsheetDocument.Create(sourceStream, SpreadsheetDocumentType.Workbook, autoSave: false);
+
+            var sourcePart = AddWorksheetPart(source, OpenXmlNamespacePrefix.DefaultFor(S));
+            var worksheet = new SavingWorksheet();
+            sourcePart.Worksheet = worksheet;
+
+            var xml = WriteThroughStreamWriter(settings: null, writer =>
+            {
+                writer.WriteStartDocument();
+                writer.WriteElement(worksheet);
+            });
+
+            Assert.Equal(ByteOrderMark + Declaration + PrefixedWorksheet, xml);
+        }
+
         private static Worksheet NewWorksheet()
             => new(new SheetData(new Row(new Cell { CellReference = "A1" })));
 
@@ -586,6 +656,28 @@ namespace DocumentFormat.OpenXml.Framework.Tests
             public override void WriteTo(XmlWriter xmlWriter)
             {
                 xmlWriter.WriteComment("derived");
+                base.WriteTo(xmlWriter);
+            }
+        }
+
+        private sealed class SavingWorksheet : Worksheet
+        {
+            public SavingWorksheet()
+                : base(new SheetData(new Row(new Cell { CellReference = "A1" })))
+            {
+            }
+
+            private bool _saving;
+
+            public override void WriteTo(XmlWriter xmlWriter)
+            {
+                if (!_saving)
+                {
+                    _saving = true;
+                    Save(new MemoryStream());
+                    _saving = false;
+                }
+
                 base.WriteTo(xmlWriter);
             }
         }

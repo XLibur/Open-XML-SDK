@@ -1144,6 +1144,16 @@ namespace DocumentFormat.OpenXml
 
             prefixOverride.ElementPrefix(this is OpenXmlUnknownElement ? Prefix : null, NamespaceUri);
 
+            // A leaf keeps unknown children in a shadow element that is written but not walked.
+            // The shadow itself is a stand-in for the leaf and is not written.
+            if (this is OpenXmlLeafElement { ShadowElement: { } shadow })
+            {
+                foreach (var child in shadow.Descendants())
+                {
+                    child.ReportPrefixBindings(prefixOverride);
+                }
+            }
+
             if (NamespaceDeclField is not null)
             {
                 foreach (var declaration in NamespaceDeclField)

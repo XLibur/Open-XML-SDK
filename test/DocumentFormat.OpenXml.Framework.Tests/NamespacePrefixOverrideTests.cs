@@ -581,7 +581,8 @@ namespace DocumentFormat.OpenXml.Framework.Tests
         public void ARejectedPrefixIsReportedBeforeThePartIsWritten()
         {
             // Saving to a part truncates it before writing. A prefix the feature cannot honor must be
-            // rejected before that point, so the part keeps its previous content and no save events fire.
+            // rejected before that point, so the part keeps its previous content. Saving fires first, so
+            // that a subscriber's changes are checked too, and Saved does not fire.
             using var stream = new MemoryStream();
             using var document = SpreadsheetDocument.Create(stream, SpreadsheetDocumentType.Workbook);
 
@@ -594,13 +595,19 @@ namespace DocumentFormat.OpenXml.Framework.Tests
             document.AddPartRootEventsFeature();
 
             var saving = false;
-            document.Features.Get<IPartRootEventsFeature>()!.Change += args => saving |= args.Type == EventType.Saving;
+            var saved = false;
+            document.Features.Get<IPartRootEventsFeature>()!.Change += args =>
+            {
+                saving |= args.Type == EventType.Saving;
+                saved |= args.Type == EventType.Saved;
+            };
 
             document.Features.SetNamespacePrefixOverride(ns => ns == SpreadsheetNamespace ? "r" : null);
 
             Assert.Throws<InvalidOperationException>(() => worksheet.Save());
 
-            Assert.False(saving);
+            Assert.True(saving);
+            Assert.False(saved);
 
             using (var reader = new StreamReader(worksheetPart.GetStream(FileMode.Open, FileAccess.Read)))
             {
