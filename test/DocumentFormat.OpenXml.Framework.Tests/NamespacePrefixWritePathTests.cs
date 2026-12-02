@@ -394,6 +394,21 @@ namespace DocumentFormat.OpenXml.Framework.Tests
             Assert.Equal(ByteOrderMark + Declaration + PrefixedWorksheet, ReadAll(target));
         }
 
+        [Fact]
+        public void AWriteToOverrideInADerivedRootTakesPartInEverySave()
+        {
+            const string Comment = "<!--derived-->";
+
+            Assert.Equal(Declaration + Comment + PrefixedWorksheet, SaveToPart(() => new CommentedWorksheet(), feature: null));
+            Assert.Equal(Declaration + Comment + DefaultWorksheet, SaveToPart(() => new CommentedWorksheet(), OpenXmlNamespacePrefix.DefaultFor(S)));
+            Assert.Equal(Declaration + Comment + PrefixedWorksheet, SaveToStream(() => new CommentedWorksheet(), feature: null));
+            Assert.Equal(ByteOrderMark + Declaration + Comment + PrefixedWorksheet, WriteThroughStreamWriter(settings: null, writer =>
+            {
+                writer.WriteStartDocument();
+                writer.WriteElement(new CommentedWorksheet());
+            }));
+        }
+
         private static Worksheet NewWorksheet()
             => new(new SheetData(new Row(new Cell { CellReference = "A1" })));
 
@@ -559,6 +574,20 @@ namespace DocumentFormat.OpenXml.Framework.Tests
             stream.CopyTo(copy);
 
             return new UTF8Encoding(false).GetString(copy.ToArray());
+        }
+
+        private sealed class CommentedWorksheet : Worksheet
+        {
+            public CommentedWorksheet()
+                : base(new SheetData(new Row(new Cell { CellReference = "A1" })))
+            {
+            }
+
+            public override void WriteTo(XmlWriter xmlWriter)
+            {
+                xmlWriter.WriteComment("derived");
+                base.WriteTo(xmlWriter);
+            }
         }
     }
 }

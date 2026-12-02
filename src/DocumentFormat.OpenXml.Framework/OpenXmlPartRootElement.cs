@@ -20,6 +20,11 @@ namespace DocumentFormat.OpenXml
         private OpenXmlElementContext? _context;
         private bool? _standaloneDeclaration;
 
+        // Set while a write whose prefixes are already decided runs through WriteTo, so that a
+        // WriteTo override in a derived class still takes part in it.
+        private bool _prefixesDecided;
+        private Dictionary<string, string>? _decidedDeclarations;
+
         /// <summary>
         /// Initializes a new instance of the OpenXmlPartRootElement class.
         /// </summary>
@@ -231,7 +236,7 @@ namespace DocumentFormat.OpenXml
                     xmlWriter.WriteStartDocument(_standaloneDeclaration.Value);
                 }
 
-                WriteToCore(overrideWriter ?? (XmlWriter)xmlWriter, declarations);
+                WriteDecided(overrideWriter ?? (XmlWriter)xmlWriter, declarations);
 
                 // An unparsed root written verbatim leaves the writer in its start state, where
                 // WriteEndDocument throws. Under an override it is copied element by element.
@@ -298,6 +303,12 @@ namespace DocumentFormat.OpenXml
                 throw new ArgumentNullException(nameof(xmlWriter));
             }
 
+            if (_prefixesDecided)
+            {
+                WriteToCore(xmlWriter, _decidedDeclarations);
+                return;
+            }
+
             // A prefix override is applied once for the whole part rather than per element: the
             // decorator forces the prefix as each element is written, which the writer's namespace
             // scope cannot undo, and costs a single feature lookup per save when none is registered.
@@ -317,7 +328,23 @@ namespace DocumentFormat.OpenXml
         /// Writes this tree with whatever prefix override <paramref name="xmlWriter"/> carries,
         /// ignoring a feature registered for the tree itself.
         /// </summary>
-        internal void WriteWithWriterPrefixes(XmlWriter xmlWriter) => WriteToCore(xmlWriter, declarations: null);
+        internal void WriteWithWriterPrefixes(XmlWriter xmlWriter) => WriteDecided(xmlWriter, declarations: null);
+
+        private void WriteDecided(XmlWriter xmlWriter, Dictionary<string, string>? declarations)
+        {
+            _prefixesDecided = true;
+            _decidedDeclarations = declarations;
+
+            try
+            {
+                WriteTo(xmlWriter);
+            }
+            finally
+            {
+                _prefixesDecided = false;
+                _decidedDeclarations = null;
+            }
+        }
 
         /// <summary>
         /// Creates the prefix override for one write of this tree when an
