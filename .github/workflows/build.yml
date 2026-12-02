@@ -53,6 +53,27 @@ jobs:
           exit 1
         fi
 
+  # Packs what the Release workflow publishes, so a packaging or package-validation break
+  # shows up on the PR rather than at release time. Nothing is pushed.
+  pack:
+    name: "Pack"
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+    - name: Install .NET
+      uses: actions/setup-dotnet@v6
+      with:
+        global-json-file: global.json
+    - name: Pack
+      run: |
+        for project in DocumentFormat.OpenXml.Framework DocumentFormat.OpenXml DocumentFormat.OpenXml.Linq DocumentFormat.OpenXml.Features; do
+          dotnet pack "src/$project/$project.csproj" --configuration Release --output ./packages
+        done
+        ls -la ./packages
+
   build_and_test:
     name: Build and Test
     strategy:
