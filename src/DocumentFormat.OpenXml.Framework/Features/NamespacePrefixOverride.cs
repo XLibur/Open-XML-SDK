@@ -97,7 +97,7 @@ internal sealed class NamespacePrefixOverride
 
         if (_lastAnswer is null)
         {
-            Observe(written, ns!);
+            Observe(written, ns);
             return written;
         }
 
@@ -110,18 +110,75 @@ internal sealed class NamespacePrefixOverride
     }
 
     /// <summary>
+    /// Gets the prefix an attribute declares when its name makes it a namespace declaration, with
+    /// the empty string for the default namespace. Returns <see langword="null"/> for any other attribute.
+    /// </summary>
+    public static string? DeclaredPrefix(string? prefix, string localName)
+    {
+        if (string.IsNullOrEmpty(prefix))
+        {
+            return localName == OpenXmlElementContext.XmlnsPrefix ? string.Empty : null;
+        }
+
+        return prefix == OpenXmlElementContext.XmlnsPrefix ? localName : null;
+    }
+
+    /// <summary>
+    /// Reports every binding made by the XML that <paramref name="reader"/> has still to read,
+    /// without writing it.
+    /// </summary>
+    /// <returns>
+    /// <see langword="true"/> if the feature supplies, for at least one element, a prefix other than
+    /// the one the element has.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">A prefix the feature supplies is bound to another namespace.</exception>
+    /// <exception cref="XmlException">The XML is not well formed, or a prefix the feature supplies is not a valid XML name.</exception>
+    public bool ObserveAll(XmlReader reader)
+    {
+        var changesAnyPrefix = false;
+
+        while (reader.Read())
+        {
+            if (reader.NodeType != XmlNodeType.Element)
+            {
+                continue;
+            }
+
+            var prefix = reader.Prefix;
+
+            changesAnyPrefix |= !string.Equals(ElementPrefix(prefix, reader.NamespaceURI), prefix, StringComparison.Ordinal);
+
+            while (reader.MoveToNextAttribute())
+            {
+                if (DeclaredPrefix(reader.Prefix, reader.LocalName) is { } declared)
+                {
+                    ObserveDeclaration(declared, reader.Value);
+                }
+                else
+                {
+                    Observe(reader.Prefix, reader.NamespaceURI);
+                }
+            }
+        }
+
+        return changesAnyPrefix;
+    }
+
+    /// <summary>
     /// Records that the content binds <paramref name="prefix"/> to <paramref name="ns"/> by using
-    /// it on an element or attribute.
+    /// it on an element or attribute. An unqualified name binds nothing.
     /// </summary>
     /// <exception cref="InvalidOperationException">The feature supplied the prefix for another namespace.</exception>
-    public void Observe(string? prefix, string ns)
+    public void Observe(string? prefix, string? ns)
     {
-        if (string.IsNullOrEmpty(prefix) || (ReferenceEquals(prefix, _lastObservedPrefix) && ReferenceEquals(ns, _lastObservedNamespace)))
+        if (string.IsNullOrEmpty(prefix)
+            || string.IsNullOrEmpty(ns)
+            || (ReferenceEquals(prefix, _lastObservedPrefix) && ReferenceEquals(ns, _lastObservedNamespace)))
         {
             return;
         }
 
-        Bind(prefix!, ns, forced: false);
+        Bind(prefix!, ns!, forced: false);
 
         _lastObservedPrefix = prefix;
         _lastObservedNamespace = ns;

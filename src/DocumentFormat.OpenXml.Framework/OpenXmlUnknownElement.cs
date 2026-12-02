@@ -203,7 +203,7 @@ namespace DocumentFormat.OpenXml
             }
             else
             {
-                xmlWriter.WriteRaw(RawOuterXml);
+                WriteRawOuterXmlTo(xmlWriter);
             }
         }
 

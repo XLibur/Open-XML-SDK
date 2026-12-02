@@ -237,7 +237,8 @@ namespace DocumentFormat.OpenXml
                 // In that case, the WriteTo() will just call WriteRaw() with the raw xml,
                 // so no WriteStartElement() needs to be called. Since the XmlWriter will
                 // still on document start state. Call WriteEndDocument() will cause exception.
-                if (XmlParsed)
+                // Under a prefix override the raw xml is copied element by element instead.
+                if (XmlParsed || prefixOverride is not null)
                 {
                     xmlWriter.WriteEndDocument();
                 }
@@ -329,15 +330,25 @@ namespace DocumentFormat.OpenXml
         {
             declarations = null;
 
-            // An unparsed root is content the caller supplied as raw XML; it is copied out verbatim,
-            // so a prefix override does not reach it.
-            if (!XmlParsed || NamespacePrefixOverride.TryCreate(Features) is not { } prefixOverride)
+            if (NamespacePrefixOverride.TryCreate(Features) is not { } prefixOverride)
             {
                 return null;
             }
 
-            ReportPrefixBindings(prefixOverride);
-            declarations = CollectDescendantNamespaceDeclarations(prefixOverride);
+            if (XmlParsed)
+            {
+                ReportPrefixBindings(prefixOverride);
+                declarations = CollectDescendantNamespaceDeclarations(prefixOverride);
+            }
+            else
+            {
+                // An unparsed root is raw XML the caller supplied. Reading it, rather than parsing
+                // it into a typed tree, is enough to learn its prefixes and to find out that it is
+                // not well formed while the target is still untouched.
+                using var reader = NamespacePrefixOverrideXmlWriter.CreateCopyReader(new StringReader(RawOuterXml));
+
+                prefixOverride.ObserveAll(reader);
+            }
 
             return prefixOverride;
         }
@@ -346,7 +357,7 @@ namespace DocumentFormat.OpenXml
         {
             if (!XmlParsed)
             {
-                xmlWriter.WriteRaw(RawOuterXml);
+                WriteRawOuterXmlTo(xmlWriter);
                 return;
             }
 

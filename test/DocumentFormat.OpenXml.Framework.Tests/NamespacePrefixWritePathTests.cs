@@ -21,6 +21,7 @@ namespace DocumentFormat.OpenXml.Framework.Tests
         private const string ByteOrderMark = "﻿";
         private const string Declaration = "<?xml version=\"1.0\" encoding=\"utf-8\"?>";
         private const string RawWorksheet = "<x:worksheet xmlns:x='" + S + "'><x:sheetData><x:row r='1'/></x:sheetData></x:worksheet>";
+        private const string DefaultRawWorksheet = "<worksheet xmlns:x=\"" + S + "\" xmlns=\"" + S + "\"><sheetData><row r=\"1\" /></sheetData></worksheet>";
         private const string PrefixedWorksheet = "<x:worksheet xmlns:x=\"" + S + "\"><x:sheetData><x:row><x:c r=\"A1\" /></x:row></x:sheetData></x:worksheet>";
 
         [Fact]
@@ -64,6 +65,113 @@ namespace DocumentFormat.OpenXml.Framework.Tests
             Assert.Equal(Expected, await WriteThroughStreamWriterAsync(new OpenXmlPartWriterSettings { Async = true }));
         }
 #endif
+
+        [Fact]
+        public void ALazilyLoadedFragmentIsCopiedWithoutItsSurroundings()
+        {
+            // An element loaded lazily keeps its XML as text until it is first used. That text has
+            // to stand on its own to be copied, without the declarations of the elements around it.
+            const string Stored = "<x:worksheet xmlns:x=\"" + S + "\" xmlns:r=\"urn:r\" xmlns:v=\"urn:vendor\"><x:sheetData><x:row>"
+                + "<x:c r=\"A1\" r:id=\"rId1\"><x:v>1</x:v><v:ext /></x:c></x:row></x:sheetData></x:worksheet>";
+
+            using var stream = new MemoryStream();
+            using var document = SpreadsheetDocument.Create(stream, SpreadsheetDocumentType.Workbook);
+
+            var worksheetPart = AddWorksheetPart(document, feature: null);
+
+            using (var partStream = worksheetPart.GetStream(FileMode.Create))
+            {
+                var bytes = Encoding.UTF8.GetBytes(Stored);
+                partStream.Write(bytes, 0, bytes.Length);
+            }
+
+            var worksheet = new Worksheet();
+            worksheet.RootElementContext.LoadMode = OpenXmlLoadMode.Lazy;
+            worksheet.LoadFromPart(worksheetPart);
+
+            var cell = worksheet.GetFirstChild<SheetData>()!.GetFirstChild<Row>()!.FirstChild!;
+
+            Assert.False(cell.XmlParsed);
+
+            var builder = new StringBuilder();
+            var prefixOverride = NamespacePrefixOverride.Create(OpenXmlNamespacePrefix.DefaultFor(S), new OpenXmlNamespaceResolver());
+
+            using (var writer = XmlWriter.Create(builder, new XmlWriterSettings { OmitXmlDeclaration = true }))
+            using (var overrideWriter = new NamespacePrefixOverrideXmlWriter(writer, prefixOverride))
+            {
+                cell.WriteTo(overrideWriter);
+            }
+
+            Assert.Equal(
+                "<c r=\"A1\" r:id=\"rId1\" xmlns:r=\"urn:r\" xmlns:x=\"" + S + "\" xmlns=\"" + S + "\"><v>1</v><v:ext xmlns:v=\"urn:vendor\" /></c>",
+                builder.ToString());
+        }
+
+        [Fact]
+        public void AnUnparsedRootIsSavedWithTheOverrideAndStaysUnparsed()
+        {
+            using var stream = new MemoryStream();
+            Worksheet worksheet;
+
+            using (var document = SpreadsheetDocument.Create(stream, SpreadsheetDocumentType.Workbook))
+            {
+                var worksheetPart = AddWorksheetPart(document, OpenXmlNamespacePrefix.DefaultFor(S));
+
+                worksheetPart.Worksheet = worksheet = new Worksheet(RawWorksheet);
+                worksheetPart.Worksheet.Save();
+
+                // Only an unparsed element reports the text it was given, quotes and all.
+                Assert.Equal(RawWorksheet, worksheet.OuterXml);
+            }
+
+            Assert.Equal(Declaration + DefaultRawWorksheet, ReadWorksheetPart(stream));
+        }
+
+        [Fact]
+        public void AnUnparsedRootIsWrittenWithTheOverrideToAStreamAndToAWriter()
+        {
+            var feature = OpenXmlNamespacePrefix.DefaultFor(S);
+
+            Assert.Equal(Declaration + DefaultRawWorksheet, SaveToStream(() => new Worksheet(RawWorksheet), feature));
+            Assert.Equal(DefaultRawWorksheet, WriteToWriter(() => new Worksheet(RawWorksheet), feature));
+        }
+
+        [Fact]
+        public void AnUnparsedRootKeepsContentTheSdkDoesNotModel()
+        {
+            const string Raw = "<x:worksheet xmlns:x=\"" + S + "\" xmlns:v=\"urn:vendor\"><!--kept--><v:custom v:a=\"1\">a &amp; b<x:c></x:c></v:custom><?keep this?></x:worksheet>";
+
+            Assert.Equal(
+                Declaration + "<worksheet xmlns:x=\"" + S + "\" xmlns:v=\"urn:vendor\" xmlns=\"" + S + "\"><!--kept--><v:custom v:a=\"1\">a &amp; b<c></c></v:custom><?keep this?></worksheet>",
+                SaveToPart(() => new Worksheet(Raw), OpenXmlNamespacePrefix.DefaultFor(S)));
+        }
+
+        [Theory]
+        [InlineData("<x:worksheet xmlns:x='" + S + "' xmlns:ss='urn:vendor'><x:sheetData/></x:worksheet>", typeof(InvalidOperationException))]
+        [InlineData("<x:worksheet xmlns:x='" + S + "'><x:sheetData></x:worksheet>", typeof(XmlException))]
+        [InlineData("<x:worksheet xmlns:x='" + S + "'><y:sheetData/></x:worksheet>", typeof(XmlException))]
+        public void AnUnparsedRootThatCannotBeWrittenLeavesThePartAsItWas(string raw, Type expected)
+        {
+            using var stream = new MemoryStream();
+            using var document = SpreadsheetDocument.Create(stream, SpreadsheetDocumentType.Workbook);
+
+            var worksheetPart = AddWorksheetPart(document, feature: null);
+            worksheetPart.Worksheet = NewWorksheet();
+            worksheetPart.Worksheet.Save();
+
+            document.Features.SetNamespacePrefixOverride(ns => ns == S ? "ss" : null);
+            worksheetPart.Worksheet = new Worksheet(raw);
+
+            Assert.Throws(expected, () => worksheetPart.Worksheet.Save());
+
+            using (var partStream = worksheetPart.GetStream(FileMode.Open, FileAccess.Read))
+            {
+                Assert.Equal(Declaration + PrefixedWorksheet, ReadAll(partStream));
+            }
+
+            // Cleared so that disposing the document does not fail the same way.
+            document.Features.Set<IOpenXmlNamespacePrefixFeature>(null);
+        }
 
         private static Worksheet NewWorksheet()
             => new(new SheetData(new Row(new Cell { CellReference = "A1" })));

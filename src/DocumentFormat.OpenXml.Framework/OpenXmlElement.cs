@@ -1087,6 +1087,23 @@ namespace DocumentFormat.OpenXml
             }
             else
             {
+                WriteRawOuterXmlTo(xmlWriter);
+            }
+        }
+
+        /// <summary>
+        /// Writes the XML of an element that was never parsed. It is copied out as it is, unless a
+        /// prefix override applies to <paramref name="xmlWriter"/>, which can only reach the
+        /// element names by reading the XML.
+        /// </summary>
+        private protected void WriteRawOuterXmlTo(XmlWriter xmlWriter)
+        {
+            if (xmlWriter is NamespacePrefixOverrideXmlWriter overrideWriter)
+            {
+                overrideWriter.WriteRawXml(RawOuterXml);
+            }
+            else
+            {
                 xmlWriter.WriteRaw(RawOuterXml);
             }
         }
@@ -1129,10 +1146,7 @@ namespace DocumentFormat.OpenXml
             {
                 foreach (var attribute in ExtendedAttributesField)
                 {
-                    if (!string.IsNullOrEmpty(attribute.NamespaceUri))
-                    {
-                        prefixOverride.Observe(attribute.Prefix, attribute.NamespaceUri);
-                    }
+                    prefixOverride.Observe(attribute.Prefix, attribute.NamespaceUri);
                 }
             }
         }

@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.IO;
 using System.Text;
 using System.Xml;
 
@@ -59,13 +60,56 @@ internal sealed class NamespacePrefixOverrideXmlWriter : ForwardingXmlWriter
     /// </remarks>
     internal IOpenXmlNamespaceResolver Resolver => _override.Resolver;
 
+    /// <summary>
+    /// Creates a reader for copying XML as it is written: nothing is dropped, and no namespace is
+    /// translated the way the reader that loads a typed tree translates them.
+    /// </summary>
+    internal static XmlReader CreateCopyReader(TextReader xml)
+    {
+        var settings = OpenXmlElementContext.CreateDefaultXmlReaderSettings();
+        settings.ConformanceLevel = ConformanceLevel.Fragment;
+
+        return XmlReader.Create(xml, settings);
+    }
+
+    /// <summary>
+    /// Writes XML that exists only as text, with the override applied. The copy is lexical: the
+    /// typed parser is not involved, so content the SDK cannot model is carried through.
+    /// </summary>
+    /// <exception cref="XmlException">The text is not well-formed XML.</exception>
+    public void WriteRawXml(string outerXml)
+    {
+        using var reader = CreateCopyReader(new StringReader(outerXml));
+
+        reader.Read();
+
+        if (reader.NodeType == XmlNodeType.XmlDeclaration)
+        {
+            reader.Read();
+        }
+
+        // XmlWriter.WriteNode calls back into the members of this writer, which is what applies the override.
+        while (!reader.EOF)
+        {
+            WriteNode(reader, defattr: false);
+        }
+    }
+
     public override void WriteStartElement(string? prefix, string localName, string? ns)
         => Inner.WriteStartElement(_override.ElementPrefix(prefix, ns), localName, ns);
 
     public override void WriteStartAttribute(string? prefix, string localName, string? ns)
     {
-        _declaredPrefix = ObserveAttribute(prefix, localName, ns);
-        _declaredNamespace?.Clear();
+        _declaredPrefix = NamespacePrefixOverride.DeclaredPrefix(prefix, localName);
+
+        if (_declaredPrefix is null)
+        {
+            _override.Observe(prefix, ns);
+        }
+        else
+        {
+            _declaredNamespace?.Clear();
+        }
 
         Inner.WriteStartAttribute(prefix, localName, ns);
     }
@@ -98,30 +142,5 @@ internal sealed class NamespacePrefixOverrideXmlWriter : ForwardingXmlWriter
     /// </summary>
     public override void Close()
     {
-    }
-
-    /// <summary>
-    /// Reports the prefix of a qualified attribute to the override. A namespace declaration is not
-    /// reported here, because its namespace is the value still to come; the prefix it declares is
-    /// returned instead.
-    /// </summary>
-    private string? ObserveAttribute(string? prefix, string localName, string? ns)
-    {
-        if (string.IsNullOrEmpty(prefix))
-        {
-            return localName == OpenXmlElementContext.XmlnsPrefix ? string.Empty : null;
-        }
-
-        if (prefix == OpenXmlElementContext.XmlnsPrefix)
-        {
-            return localName;
-        }
-
-        if (!string.IsNullOrEmpty(ns))
-        {
-            _override.Observe(prefix, ns!);
-        }
-
-        return null;
     }
 }

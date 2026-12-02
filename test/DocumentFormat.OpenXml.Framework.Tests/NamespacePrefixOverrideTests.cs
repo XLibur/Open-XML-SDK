@@ -189,32 +189,6 @@ namespace DocumentFormat.OpenXml.Framework.Tests
         }
 
         [Fact]
-        public void UnparsedRootIsWrittenVerbatim()
-        {
-            // A root supplied as raw XML and never parsed is copied through unchanged, so the
-            // override does not reach it. Forcing a parse to close that gap would re-serialize
-            // content the SDK can copy but not always re-read, so the copy wins.
-            using var stream = new MemoryStream();
-
-            using (var document = SpreadsheetDocument.Create(stream, SpreadsheetDocumentType.Workbook))
-            {
-                document.Features.SetNamespacePrefixOverride(OpenXmlNamespacePrefix.DefaultFor(SpreadsheetNamespace));
-
-                var workbookPart = document.AddWorkbookPart();
-                workbookPart.Workbook = new Workbook();
-
-                var worksheetPart = workbookPart.AddNewPart<WorksheetPart>();
-                worksheetPart.Worksheet = new Worksheet(
-                    $"<x:worksheet xmlns:x=\"{SpreadsheetNamespace}\"><x:sheetData /></x:worksheet>");
-                worksheetPart.Worksheet.Save();
-            }
-
-            var xml = ReadPart(stream, "xl/worksheets/sheet1.xml");
-
-            Assert.Contains("<x:worksheet ", xml, StringComparison.Ordinal);
-        }
-
-        [Fact]
         public void ADeclaredRootPrefixKeepsQualifiedAttributesFromRedeclaringIt()
         {
             // With the prefix declared once on the root, a qualified attribute resolves against it
