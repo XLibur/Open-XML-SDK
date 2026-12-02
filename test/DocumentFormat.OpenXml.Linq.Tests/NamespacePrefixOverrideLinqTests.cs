@@ -32,6 +32,74 @@ namespace DocumentFormat.OpenXml.Linq.Tests
             Assert.Equal(Declaration + "<x:worksheet xmlns:x=\"" + S + "\"><x:sheetData><x:row r=\"1\" /></x:sheetData></x:worksheet>", xml);
         }
 
+        [Fact]
+        public void TheOverrideWritesTheDefaultNamespaceAndLeavesTheXDocumentAlone()
+        {
+            var root = PrefixedWorksheet;
+
+            var xml = SaveXElement(root, OpenXmlNamespacePrefix.DefaultFor(S));
+
+            Assert.Equal(Declaration + "<worksheet xmlns:x=\"" + S + "\" xmlns=\"" + S + "\"><sheetData><row r=\"1\" /></sheetData></worksheet>", xml);
+            Assert.Equal(PrefixedWorksheet.ToString(SaveOptions.DisableFormatting), root.ToString(SaveOptions.DisableFormatting));
+        }
+
+        [Fact]
+        public void TheOverrideCanSupplyACustomPrefix()
+        {
+            var root = new XElement(X + "worksheet", new XElement(X + "sheetData"));
+
+            var xml = SaveXElement(root, OpenXmlNamespacePrefix.Create(ns => ns == S ? "ss" : null));
+
+            Assert.Equal(Declaration + "<ss:worksheet xmlns:ss=\"" + S + "\"><ss:sheetData /></ss:worksheet>", xml);
+        }
+
+        [Fact]
+        public void TheOverrideAppliesWhenAnEditedXDocumentIsSaved()
+        {
+            using var stream = new MemoryStream();
+
+            using (var document = SpreadsheetDocument.Create(stream, SpreadsheetDocumentType.Workbook))
+            {
+                var worksheetPart = AddWorksheetPart(document, feature: null);
+                worksheetPart.SetXElement(PrefixedWorksheet);
+
+                document.Features.SetNamespacePrefixOverride(OpenXmlNamespacePrefix.DefaultFor(S));
+
+                worksheetPart.GetXElement()!.Element(X + "sheetData")!.Add(new XElement(X + "row", new XAttribute("r", 2)));
+                worksheetPart.SaveXElement();
+            }
+
+            Assert.Equal(
+                Declaration + "<worksheet xmlns:x=\"" + S + "\" xmlns=\"" + S + "\"><sheetData><row r=\"1\" /><row r=\"2\" /></sheetData></worksheet>",
+                ReadWorksheetPart(stream));
+        }
+
+        [Fact]
+        public void ARejectedPrefixLeavesThePartAsItWas()
+        {
+            using var stream = new MemoryStream();
+            using var document = SpreadsheetDocument.Create(stream, SpreadsheetDocumentType.Workbook);
+
+            var worksheetPart = AddWorksheetPart(document, feature: null);
+            worksheetPart.SetXElement(PrefixedWorksheet);
+
+            document.Features.SetNamespacePrefixOverride(ns => ns == S ? "ss" : null);
+
+            var clashing = PrefixedWorksheet;
+            clashing.Add(new XAttribute(XNamespace.Xmlns + "ss", "urn:vendor"));
+
+            Assert.Throws<InvalidOperationException>(() => worksheetPart.SetXElement(clashing));
+
+            using (var partStream = worksheetPart.GetStream(FileMode.Open, FileAccess.Read))
+            using (var reader = new StreamReader(partStream))
+            {
+                Assert.Equal("<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?><x:worksheet xmlns:x=\"" + S + "\"><x:sheetData><x:row r=\"1\" /></x:sheetData></x:worksheet>", reader.ReadToEnd());
+            }
+
+            // Cleared so that disposing the document does not fail the same way.
+            document.Features.Set<IOpenXmlNamespacePrefixFeature>(null);
+        }
+
         private static string SaveXElement(XElement root, IOpenXmlNamespacePrefixFeature? feature)
         {
             using var stream = new MemoryStream();
