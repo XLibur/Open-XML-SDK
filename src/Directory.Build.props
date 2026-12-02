@@ -16,7 +16,11 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <PackageId>XLibur.$(MSBuildProjectName)</PackageId>
+    <!-- The DLLs carry the XLibur name too, so they load beside Microsoft's DocumentFormat.OpenXml*
+         instead of one replacing the other. Namespaces keep the upstream names. -->
+    <AssemblyName>XLibur.$(MSBuildProjectName)</AssemblyName>
+    <RootNamespace>$(MSBuildProjectName)</RootNamespace>
+    <PackageId>$(AssemblyName)</PackageId>
     <Authors>XLibur</Authors>
     <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
     <Copyright>© Microsoft Corporation and XLibur contributors.</Copyright>

@@ -8,7 +8,7 @@ Open XML SDK
 
 
 > [!IMPORTANT]
-> This is the XLibur fork of the Open XML SDK. Its packages are published as `XLibur.DocumentFormat.OpenXml*`. Assembly names and namespaces are unchanged, but the assemblies are not strong-named. See the [changelog](CHANGELOG.md).
+> This is the XLibur fork of the Open XML SDK. Its packages and assemblies are named `XLibur.DocumentFormat.OpenXml*`, so they can be installed beside Microsoft's `DocumentFormat.OpenXml*`. Namespaces are unchanged, and the assemblies are not strong-named. See the [changelog](CHANGELOG.md).
 
 [![Downloads](https://img.shields.io/nuget/dt/XLibur.DocumentFormat.OpenXml.svg)](https://www.nuget.org/packages/XLibur.DocumentFormat.OpenXml)
 [![Build Status](https://office.visualstudio.com/OC/_apis/build/status/OpenXmlSdk/OfficeDev.Open-XML-SDK?branchName=main)](https://office.visualstudio.com/OC/_build/latest?definitionId=7420&branchName=main)
