@@ -16,19 +16,26 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <Authors>Microsoft</Authors>
+    <PackageId>XLibur.$(MSBuildProjectName)</PackageId>
+    <Authors>XLibur</Authors>
     <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
-    <Copyright>© Microsoft Corporation. All rights reserved.</Copyright>
+    <Copyright>© Microsoft Corporation and XLibur contributors.</Copyright>
     <PackageTags>openxml office</PackageTags>
     <ChangelogFile>$(MSBuildThisFileDirectory)..\CHANGELOG.md</ChangelogFile>
     <PackageReleaseNotes>$([System.IO.File]::ReadAllText($(ChangelogFile)))</PackageReleaseNotes>
-    <PackageProjectUrl>https://github.com/dotnet/Open-XML-SDK</PackageProjectUrl>
+    <PackageProjectUrl>https://github.com/XLibur/Open-XML-SDK</PackageProjectUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageIcon>icon.png</PackageIcon>
-    <!-- For backwards compatibility. See https://aka.ms/deprecateIconUrl -->
-    <PackageIconUrl>https://raw.githubusercontent.com/dotnet/Open-XML-SDK/master/icon.png</PackageIconUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
+
+  <PropertyGroup>
+    <MinVerTagPrefix>v</MinVerTagPrefix>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MinVer" PrivateAssets="all" />
+  </ItemGroup>
 
   <PropertyGroup>
     <IncludeSymbols>true</IncludeSymbols>

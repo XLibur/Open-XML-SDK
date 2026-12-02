@@ -8,9 +8,9 @@ Open XML SDK
 
 
 > [!IMPORTANT]
-> The CI feed URL has changed as of 2 April, 2024. Please update to the new URL if using CI builds.
+> This is the XLibur fork of the Open XML SDK. Its packages are published as `XLibur.DocumentFormat.OpenXml*`. Assembly names and namespaces are unchanged, but the assemblies are not strong-named. See the [changelog](CHANGELOG.md).
 
-[![Downloads](https://img.shields.io/nuget/dt/DocumentFormat.OpenXml.svg)](https://www.nuget.org/packages/DocumentFormat.OpenXml)
+[![Downloads](https://img.shields.io/nuget/dt/XLibur.DocumentFormat.OpenXml.svg)](https://www.nuget.org/packages/XLibur.DocumentFormat.OpenXml)
 [![Build Status](https://office.visualstudio.com/OC/_apis/build/status/OpenXmlSdk/OfficeDev.Open-XML-SDK?branchName=main)](https://office.visualstudio.com/OC/_build/latest?definitionId=7420&branchName=main)
 [![Backend Status](https://ointprotocol.visualstudio.com/OInteropTools/_apis/build/status/OpenXML-Schemas?branchName=main)](https://ointprotocol.visualstudio.com/OInteropTools/_build/latest?definitionId=21&branchName=main)
 
@@ -32,7 +32,6 @@ Prerequisite for using the Open XML SDK: detailed knowledge of the relevant form
 # Table of Contents
 
 - [Packages](#packages)
-  - [Daily Builds](#daily-builds)
   - [Framework Support](#framework-support)
 - [Known Issues](#known-issues)
 - [Documentation](#documentation)
@@ -41,27 +40,14 @@ Prerequisite for using the Open XML SDK: detailed knowledge of the relevant form
 
 # Packages
 
-The official release NuGet packages for Open XML SDK are on NuGet.org:
+The NuGet packages for this fork are on NuGet.org:
 
 | Package | Stable | Prerelease |
 |---------|----------|------------|
-| DocumentFormat.OpenXml.Framework | [![NuGet](https://img.shields.io/nuget/v/DocumentFormat.OpenXml.Framework.svg)](https://www.nuget.org/packages/DocumentFormat.OpenXml.Framework) | [![NuGet Absolute Latest](https://img.shields.io/nuget/vpre/DocumentFormat.OpenXml.Framework.svg)](https://www.nuget.org/packages/DocumentFormat.OpenXml.Framework/absoluteLatest) |
-| DocumentFormat.OpenXml | [![NuGet](https://img.shields.io/nuget/v/DocumentFormat.OpenXml.svg)](https://www.nuget.org/packages/DocumentFormat.OpenXml) | [![NuGet Absolute Latest](https://img.shields.io/nuget/vpre/DocumentFormat.OpenXml.svg)](https://www.nuget.org/packages/DocumentFormat.OpenXml/absoluteLatest)  |
-| DocumentFormat.OpenXml.Linq | [![NuGet](https://img.shields.io/nuget/v/DocumentFormat.OpenXml.Linq.svg)](https://www.nuget.org/packages/DocumentFormat.OpenXml.Linq) | [![NuGet Absolute Latest](https://img.shields.io/nuget/vpre/DocumentFormat.OpenXml.Linq.svg)](https://www.nuget.org/packages/DocumentFormat.OpenXml.Linq/absoluteLatest) |
-| DocumentFormat.OpenXml.Features | [![NuGet](https://img.shields.io/nuget/v/DocumentFormat.OpenXml.Features.svg)](https://www.nuget.org/packages/DocumentFormat.OpenXml.Features) | [![NuGet Absolute Latest](https://img.shields.io/nuget/vpre/DocumentFormat.OpenXml.Features.svg)](https://www.nuget.org/packages/DocumentFormat.OpenXml.Features/absoluteLatest)  |
-
-## Daily Builds
-
-The NuGet package for the latest builds of the Open XML SDK is available as a custom feed on an Azure blob. Stable releases here will be mirrored onto NuGet and will be identical. You must set up a [NuGet.config](https://docs.microsoft.com/en-us/nuget/reference/nuget-config-file) file that looks similar to this:
-
-```xml
-<?xml version="1.0" encoding="utf-8"?>
-<configuration>
-  <packageSources>
-    <add key="OpenXmlCI" value="https://ooxml.blob.core.windows.net/feed/index.json" />
-  </packageSources>
-</configuration>
-```
+| XLibur.DocumentFormat.OpenXml.Framework | [![NuGet](https://img.shields.io/nuget/v/XLibur.DocumentFormat.OpenXml.Framework.svg)](https://www.nuget.org/packages/XLibur.DocumentFormat.OpenXml.Framework) | [![NuGet Absolute Latest](https://img.shields.io/nuget/vpre/XLibur.DocumentFormat.OpenXml.Framework.svg)](https://www.nuget.org/packages/XLibur.DocumentFormat.OpenXml.Framework/absoluteLatest) |
+| XLibur.DocumentFormat.OpenXml | [![NuGet](https://img.shields.io/nuget/v/XLibur.DocumentFormat.OpenXml.svg)](https://www.nuget.org/packages/XLibur.DocumentFormat.OpenXml) | [![NuGet Absolute Latest](https://img.shields.io/nuget/vpre/XLibur.DocumentFormat.OpenXml.svg)](https://www.nuget.org/packages/XLibur.DocumentFormat.OpenXml/absoluteLatest) |
+| XLibur.DocumentFormat.OpenXml.Linq | [![NuGet](https://img.shields.io/nuget/v/XLibur.DocumentFormat.OpenXml.Linq.svg)](https://www.nuget.org/packages/XLibur.DocumentFormat.OpenXml.Linq) | [![NuGet Absolute Latest](https://img.shields.io/nuget/vpre/XLibur.DocumentFormat.OpenXml.Linq.svg)](https://www.nuget.org/packages/XLibur.DocumentFormat.OpenXml.Linq/absoluteLatest) |
+| XLibur.DocumentFormat.OpenXml.Features | [![NuGet](https://img.shields.io/nuget/v/XLibur.DocumentFormat.OpenXml.Features.svg)](https://www.nuget.org/packages/XLibur.DocumentFormat.OpenXml.Features) | [![NuGet Absolute Latest](https://img.shields.io/nuget/vpre/XLibur.DocumentFormat.OpenXml.Features.svg)](https://www.nuget.org/packages/XLibur.DocumentFormat.OpenXml.Features/absoluteLatest) |
 
 For latests changes, please see the [changelog](CHANGELOG.md)
 

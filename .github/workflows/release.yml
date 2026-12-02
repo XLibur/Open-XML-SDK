@@ -1,78 +1,265 @@
 name: Release
 
+# Publishes the XLibur.DocumentFormat.OpenXml* packages to nuget.org. Started by hand only.
+#
+#   kind=release     Run from main with an explicit MAJOR.MINOR.PATCH version. Rolls the
+#                    Unreleased section of CHANGELOG.md, commits that to main, tags vX.Y.Z,
+#                    publishes, and creates a GitHub Release with the changelog section as notes.
+#   kind=prerelease  Run from any branch. Uses the version input if given (it must carry a
+#                    pre-release suffix), otherwise MinVer's version for HEAD: the latest v* tag
+#                    with the patch bumped, the label, and the commit height (3.6.1-alpha.0.5).
+#                    Tags v<version>, publishes, and creates a GitHub pre-release.
+#
+# This is the only workflow that logs in to nuget.org. Trusted publishing policies name one
+# workflow file, so release and pre-release both publish from here.
+#
+# Everything that can fail (version checks, changelog roll, build, pack) runs before anything
+# is pushed, so a failed run leaves no tag and no commit behind. dry-run stops there.
+
 on:
-    workflow_run:
-      workflows: ["Package"]
-      types:
-        - completed
-permissions: 
-    issues: write
-    id-token: write
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: 'release or prerelease'
+        required: true
+        default: prerelease
+        type: choice
+        options:
+          - prerelease
+          - release
+      version:
+        description: 'Version, e.g. 3.6.0 or 3.6.0-rc.1. Required for release; leave empty on prerelease to compute it.'
+        required: false
+        type: string
+      label:
+        description: 'Pre-release label used when a prerelease version is computed'
+        required: false
+        default: alpha
+        type: choice
+        options:
+          - alpha
+          - beta
+          - rc
+      dry-run:
+        description: 'Dry run: resolve, build and pack, but do not tag, push or publish'
+        required: false
+        default: true
+        type: boolean
 
-jobs: 
-    releaseInfo: 
-        name: Check for Release
-        runs-on: windows-latest
-        outputs:
-          IS_RELEASE: ${{ steps.releaseInfoStep.outputs.isRelease}}
-        if: github.event.workflow_run.conclusion == 'success'
-        steps:
-        - name: Download Release Info
-          uses: dawidd6/action-download-artifact@v21
-          with:
-           run_id: ${{ github.event.workflow_run.id }}
-           name: release-info
-        - name: Check if workflow is release
-          id: releaseInfoStep
-          shell: pwsh
-          run: |
-            $isRelease = Get-Content -Path release-info.txt
+permissions: {}
 
-            if ($isRelease -eq 'true') {
-              echo "isRelease=true" >> $env:GITHUB_OUTPUT
-            } else {
-              echo "isRelease=false" >> $env:GITHUB_OUTPUT
-            }
-    deploy:
-      name: "Deploy Packages to Nuget"
-      needs: [releaseInfo]
-      if: needs.releaseInfo.outputs.IS_RELEASE == 'true'      
-      runs-on: ubuntu-latest
-      permissions:
-        id-token: write
-        issues: write
-      steps:
-        - name: Download and Extract Artifacts from build
-          uses: dawidd6/action-download-artifact@v21
-          with:
-            run_id: ${{ github.event.workflow_run.id }}
-            name: Signed
-            path: artifacts
+concurrency:
+  group: release
+  cancel-in-progress: false
 
-        - name: Setup .NET Core
-          uses: actions/setup-dotnet@v6
+jobs:
+  prepare:
+    name: Prepare ${{ inputs.kind }}
+    runs-on: ubuntu-latest
+    permissions:
+      # Pushes the changelog commit and the tag.
+      contents: write
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      version: ${{ steps.resolve.outputs.version }}
 
-        - name: Approve
-          uses: trstringer/manual-approval@v1
-          with:
-              secret: ${{ github.TOKEN }}
-              approvers: twsouthwick,tomjebo,mikeebowen
-              minimum-approvals: 2
-              issue-title: "Approval for publishing to Nuget.org"
-              issue-body: "Please approve or deny the deployment to Nuget.org"
-              exclude-workflow-initiator-as-approver: false
-              additional-approved-words: ''
-              additional-denied-words: ''
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
 
-        - name: NuGet login
-          uses: NuGet/login@v1
-          id: nuget-login
-          with:
-            user: ${{ secrets.NUGET_USER }}
-            
-        - name: Publish NuGet package
-          shell: pwsh
-          run: |
-            foreach($file in (Get-ChildItem "${{ github.workspace }}/artifacts" -Recurse -Include *.nupkg)) {
-                dotnet nuget push $file --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
-            }
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # Inputs reach the script through the environment, never interpolated into it:
+      # a workflow_dispatch input is free text.
+      - name: Resolve version
+        id: resolve
+        env:
+          KIND: ${{ inputs.kind }}
+          INPUT_VERSION: ${{ inputs.version }}
+          LABEL: ${{ inputs.label }}
+        run: |
+          stable='^[0-9]+\.[0-9]+\.[0-9]+$'
+          prerelease='^[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*$'
+          version=${INPUT_VERSION#v}
+
+          case $KIND in
+            release)
+              if [ "$GITHUB_REF_NAME" != main ]; then
+                echo "::error::A release must run from main (got $GITHUB_REF_NAME)"
+                exit 1
+              fi
+              if ! printf '%s' "$version" | grep -qE "$stable"; then
+                echo "::error::A release needs a MAJOR.MINOR.PATCH version (got '$INPUT_VERSION'). Pre-releases use kind=prerelease."
+                exit 1
+              fi
+              ;;
+            prerelease)
+              if [ -z "$version" ]; then
+                dotnet tool install --global minver-cli --version 8.0.0 >/dev/null
+                version=$(minver --tag-prefix v --default-pre-release-identifiers "$LABEL.0" --verbosity error)
+                echo "Computed by MinVer: $version"
+              fi
+              if ! printf '%s' "$version" | grep -qE "$prerelease"; then
+                echo "::error::'$version' is not a pre-release version such as 3.6.0-rc.1. Stable versions use kind=release."
+                exit 1
+              fi
+              ;;
+          esac
+
+          tag="v$version"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "::error::Tag $tag already exists"
+            exit 1
+          fi
+
+          # Must move past the highest stable release. Pre-release tags are left out because
+          # sort -V orders 3.6.0-rc.1 after 3.6.0, which is backwards for SemVer.
+          latest=$(git tag --list 'v[0-9]*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)
+          core=${version%%-*}
+          if [ -n "$latest" ] && [ "$(printf '%s\n%s\n' "$core" "${latest#v}" | sort -V | tail -n1)" = "${latest#v}" ]; then
+            echo "::error::$tag is not above the latest release $latest"
+            exit 1
+          fi
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Resolved $tag (latest release: ${latest:-none})"
+
+      - name: Roll changelog
+        if: ${{ inputs.kind == 'release' }}
+        env:
+          VERSION: ${{ steps.resolve.outputs.version }}
+        run: |
+          bash .github/scripts/changelog.sh roll "$VERSION"
+          git --no-pager diff -- CHANGELOG.md
+
+      # The tag is made locally before packing so MinVer reads the version from it, the same
+      # way it will for anyone building the tag later. It is pushed only after the pack passes.
+      - name: Commit and tag locally
+        env:
+          KIND: ${{ inputs.kind }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if [ "$KIND" = release ]; then
+            git commit -am "Release $TAG"
+          fi
+          git tag -a "$TAG" -m "$TAG"
+
+      - name: Pack
+        run: |
+          for project in DocumentFormat.OpenXml.Framework DocumentFormat.OpenXml DocumentFormat.OpenXml.Linq DocumentFormat.OpenXml.Features; do
+            echo "::group::Pack $project"
+            dotnet pack "src/$project/$project.csproj" --configuration Release --output ./packages
+            echo "::endgroup::"
+          done
+          ls -la ./packages
+
+      - name: Verify package versions match the tag
+        env:
+          VERSION: ${{ steps.resolve.outputs.version }}
+        run: |
+          status=0
+          for package in ./packages/*.nupkg; do
+            name=$(basename "$package" .nupkg)
+            if [ "${name%.$VERSION}" = "$name" ]; then
+              echo "::error::$name is not version $VERSION"
+              status=1
+            fi
+          done
+          [ "$(ls ./packages/*.nupkg | wc -l)" -eq 4 ] || { echo "::error::Expected 4 packages"; status=1; }
+          exit $status
+
+      - name: Release notes
+        if: ${{ inputs.kind == 'release' }}
+        env:
+          VERSION: ${{ steps.resolve.outputs.version }}
+        run: bash .github/scripts/changelog.sh notes "$VERSION" > ./packages/release-notes.md
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: ./packages/
+          if-no-files-found: error
+
+      - name: Push commit and tag
+        if: ${{ !inputs.dry-run }}
+        env:
+          KIND: ${{ inputs.kind }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          if [ "$KIND" = release ]; then
+            git push --atomic origin HEAD:main "refs/tags/$TAG"
+          else
+            git push origin "refs/tags/$TAG"
+          fi
+
+      - name: Summary
+        env:
+          TAG: ${{ steps.resolve.outputs.tag }}
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          {
+            if [ "$DRY_RUN" = true ]; then
+              echo "### Dry run: $TAG was packed but not tagged or published"
+              echo
+              echo "The packages are attached to this run. Run again with dry-run unchecked to publish."
+            else
+              echo "### Tagged $TAG"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: Publish ${{ needs.prepare.outputs.tag }}
+    needs: prepare
+    if: ${{ !inputs.dry-run }}
+    runs-on: ubuntu-latest
+    environment: nuget
+    permissions:
+      contents: write
+      id-token: write
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: ./packages
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: NuGet login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        id: nuget-login
+        with:
+          user: jafin
+
+      - name: Push to NuGet
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push "./packages/*.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
+          dotnet nuget push "./packages/*.snupkg" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
+
+      - name: Create GitHub Release
+        env:
+          KIND: ${{ inputs.kind }}
+        run: |
+          if [ "$KIND" = release ]; then
+            notes=(--notes-file ./packages/release-notes.md)
+          else
+            notes=(--generate-notes --prerelease)
+          fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" "${notes[@]}" \
+            ./packages/*.nupkg ./packages/*.snupkg

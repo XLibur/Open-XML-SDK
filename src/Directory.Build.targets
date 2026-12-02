@@ -3,8 +3,19 @@
 
   <PropertyGroup>
     <EnablePackageValidation>true</EnablePackageValidation>
-    <PackageValidationBaselineVersion>3.3.0</PackageValidationBaselineVersion>
+    <!-- Until the first XLibur release, compare against the last upstream package of the same name. -->
+    <PackageValidationBaselineName>$(MSBuildProjectName)</PackageValidationBaselineName>
+    <PackageValidationBaselineVersion>3.5.1</PackageValidationBaselineVersion>
+    <!-- The upstream baseline is strong-named and ships net35/net40; dropping both is intended. -->
+    <NoWarn>$(NoWarn);CP0003;PKV006</NoWarn>
   </PropertyGroup>
+
+  <!-- MinVer sets AssemblyVersion to MAJOR.0.0.0; keep MAJOR.MINOR.PATCH.0 as the GitVersion builds did. -->
+  <Target Name="SetAssemblyVersionFromMinVer" AfterTargets="MinVer">
+    <PropertyGroup>
+      <AssemblyVersion>$(MinVerMajor).$(MinVerMinor).$(MinVerPatch).0</AssemblyVersion>
+    </PropertyGroup>
+  </Target>
 
   <ItemGroup Condition="$(IsFramework)">
     <Reference Include="System" />

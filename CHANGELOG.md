@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Breaking Changes
 
+- The packages are now published as `XLibur.DocumentFormat.OpenXml`, `XLibur.DocumentFormat.OpenXml.Framework`, `XLibur.DocumentFormat.OpenXml.Linq` and `XLibur.DocumentFormat.OpenXml.Features`. Assembly names and namespaces are unchanged, so code compiles as before after the package references are changed.
+- The assemblies are no longer strong-named. On .NET Framework, an already-compiled library that references the strong-named `DocumentFormat.OpenXml` assemblies does not load these ones and must be rebuilt against them. .NET Core and later ignore strong names.
 - .NET Framework 3.5 and 4.0 are no longer supported platforms. The packages no longer include `net35` or `net40` builds, so projects that target .NET Framework 3.5 through 4.5.x cannot install new versions. .NET Framework 4.6 and later, including 4.7.2 and 4.8, use the `net46` build.
 
 ## [3.4.1] - 2026-01-06

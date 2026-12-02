@@ -26,13 +26,6 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <InformationalVersion>$(GitVersion_InformationalVersion)</InformationalVersion>
-    <FileVersion>$(GitVersion_MajorMinorPatch)</FileVersion>
-    <AssemblyVersion>$(GitVersion_AssemblySemVer)</AssemblyVersion>
-    <Version>$(GitVersion_NuGetVersionV2)</Version>
-  </PropertyGroup>
-
-  <PropertyGroup>
     <ProductTargetFrameworks>netstandard2.0;net10.0;net8.0;net46</ProductTargetFrameworks>
     <FrameworkTargetFrameworks>netstandard2.0;net10.0;net6.0;net8.0;net46</FrameworkTargetFrameworks>
     <AssetsTargetFrameworks>netstandard2.0;net472</AssetsTargetFrameworks>
@@ -57,11 +50,6 @@
 
   <PropertyGroup>
     <LangVersion>latest</LangVersion>
-  </PropertyGroup>
-
-  <PropertyGroup>
-    <SignAssembly>true</SignAssembly>
-    <AssemblyOriginatorKeyFile>$(MSBuildThisFileDirectory)DocumentFormat.OpenXml.snk</AssemblyOriginatorKeyFile>
   </PropertyGroup>
 
   <PropertyGroup>
