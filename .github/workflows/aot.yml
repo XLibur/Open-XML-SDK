@@ -17,7 +17,9 @@ on:
       - '**.md'
 
 env:
-  PublishAot: true
+  # Not PublishAot itself: as an environment variable it reaches every project in the build,
+  # and the SDK rejects it for the netstandard2.0 libraries and the source generator.
+  SamplesPublishAot: true
   Configuration: RELEASE
 
 jobs:

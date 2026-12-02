@@ -8,4 +8,8 @@
 		<IsPackable>false</IsPackable>
 	</PropertyGroup>
 
+	<PropertyGroup Condition=" '$(SamplesPublishAot)' == 'true' and '$(TargetFramework)' != '' and $([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0')) ">
+		<PublishAot>true</PublishAot>
+	</PropertyGroup>
+
 </Project>
