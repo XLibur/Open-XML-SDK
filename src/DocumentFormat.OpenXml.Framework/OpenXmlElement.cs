@@ -1132,6 +1132,16 @@ namespace DocumentFormat.OpenXml
         /// </remarks>
         internal void ReportPrefixBindings(NamespacePrefixOverride prefixOverride)
         {
+            // An element that was never parsed is written from its raw XML, which may declare
+            // prefixes of its own. A comment or other misc node binds none.
+            if (!XmlParsed && this is not OpenXmlMiscNode)
+            {
+                using var reader = NamespacePrefixOverrideXmlWriter.CreateCopyReader(new StringReader(RawOuterXml));
+
+                prefixOverride.ObserveAll(reader);
+                return;
+            }
+
             prefixOverride.ElementPrefix(this is OpenXmlUnknownElement ? Prefix : null, NamespaceUri);
 
             if (NamespaceDeclField is not null)
@@ -1536,10 +1546,10 @@ namespace DocumentFormat.OpenXml
                     var prefix = attribute.Prefix;
 
                     // A qualified attribute needs a real prefix - an empty one means "no namespace".
-                    // When the namespace is bound as the default namespace the writer has no prefix
-                    // to offer and would generate one, so fall back to the built-in prefix the way
-                    // the parsed attributes above do.
-                    if (string.IsNullOrEmpty(prefix) && !string.IsNullOrEmpty(attribute.NamespaceUri))
+                    // When an override binds the namespace as the default namespace the writer has no
+                    // prefix to offer and would generate one, so fall back to the built-in prefix the
+                    // way the parsed attributes above do.
+                    if (xmlWriter is NamespacePrefixOverrideXmlWriter && string.IsNullOrEmpty(prefix) && !string.IsNullOrEmpty(attribute.NamespaceUri))
                     {
                         prefix = xmlWriter.LookupPrefix(attribute.NamespaceUri);
 

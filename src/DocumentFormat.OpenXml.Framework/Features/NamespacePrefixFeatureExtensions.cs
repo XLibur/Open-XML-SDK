@@ -72,7 +72,7 @@ public static class NamespacePrefixFeatureExtensions
     /// </para>
     /// <para>
     /// Only parts that hold Open XML markup are considered, which are those with a content type of
-    /// the form <c>application/vnd.*+xml</c>. Custom XML data, images and other embedded content are
+    /// the form <c>application/vnd.*+xml</c>. Custom XML parts, images and other embedded content are
     /// left alone. A part whose root element is loaded is skipped, because saving that root applies
     /// the feature. A part in which no element would get a different prefix is not written, so its
     /// stored bytes are untouched and calling this method again changes nothing.
@@ -80,8 +80,8 @@ public static class NamespacePrefixFeatureExtensions
     /// <para>
     /// The XML is copied as it is read and is not parsed into typed elements, so content the SDK
     /// does not model is kept. The copy is not byte for byte: a rewritten part is encoded as UTF-8,
-    /// details such as attribute quotes and the form of an empty element are normalized, and a
-    /// carriage return in text is written as a line feed, as any save of a typed tree does.
+    /// details such as attribute quotes and the form of an empty element are normalized, and line
+    /// breaks outside text are written as a line feed.
     /// </para>
     /// <para>
     /// Each part is rewritten on its own. When a part is rejected, that part and the parts after it
@@ -101,7 +101,7 @@ public static class NamespacePrefixFeatureExtensions
         foreach (var part in package.GetAllParts())
         {
             if (!part.IsRootElementLoaded
-                && IsOpenXmlMarkup(part.ContentType)
+                && IsOpenXmlMarkup(part)
                 && NamespacePrefixOverride.TryCreate(part.Features) is { } prefixOverride)
             {
                 RewriteStoredXml(part, prefixOverride);
@@ -109,12 +109,32 @@ public static class NamespacePrefixFeatureExtensions
         }
     }
 
-    private static bool IsOpenXmlMarkup(string contentType)
-        => contentType.StartsWith("application/vnd.", StringComparison.OrdinalIgnoreCase)
-        && contentType.EndsWith("+xml", StringComparison.OrdinalIgnoreCase);
+    // A custom XML part takes whatever content type its package gives it, so it is excluded by relationship.
+    private const string CustomXmlRelationshipType = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml";
+
+    private static bool IsOpenXmlMarkup(OpenXmlPart part)
+        => part.ContentType.StartsWith("application/vnd.", StringComparison.OrdinalIgnoreCase)
+        && part.ContentType.EndsWith("+xml", StringComparison.OrdinalIgnoreCase)
+        && !string.Equals(part.RelationshipType, CustomXmlRelationshipType, StringComparison.Ordinal);
 
     private static void RewriteStoredXml(OpenXmlPart part, NamespacePrefixOverride prefixOverride)
     {
+        // Checked on the stored stream itself, so the size limit applies before anything is buffered.
+        using (var source = part.GetStream(FileMode.Open, FileAccess.Read))
+        {
+            if (source.Length == 0)
+            {
+                return;
+            }
+
+            using var reader = NamespacePrefixOverrideXmlWriter.CreateCopyReader(source, part.MaxCharactersInPart);
+
+            if (!prefixOverride.ObserveAll(reader))
+            {
+                return;
+            }
+        }
+
         // The part is read from and written to the same storage, so its stored form is copied first.
         using var stored = new MemoryStream();
 
@@ -123,25 +143,10 @@ public static class NamespacePrefixFeatureExtensions
             source.CopyTo(stored);
         }
 
-        if (stored.Length == 0)
-        {
-            return;
-        }
-
-        stored.Position = 0;
-
-        using (var reader = NamespacePrefixOverrideXmlWriter.CreateCopyReader(stored, part.MaxCharactersInPart))
-        {
-            if (!prefixOverride.ObserveAll(reader))
-            {
-                return;
-            }
-        }
-
         stored.Position = 0;
 
         using var target = part.GetStream(FileMode.Create, FileAccess.Write);
-        using var xmlWriter = new XmlDOMTextWriter(target, new XmlWriterSettings { Encoding = new UTF8Encoding(false) });
+        using var xmlWriter = new XmlDOMTextWriter(target, new XmlWriterSettings { Encoding = new UTF8Encoding(false), NewLineHandling = NewLineHandling.Entitize });
         using var overrideWriter = new NamespacePrefixOverrideXmlWriter(xmlWriter, prefixOverride);
         using var copy = NamespacePrefixOverrideXmlWriter.CreateCopyReader(stored, part.MaxCharactersInPart);
 

@@ -31,6 +31,7 @@ namespace DocumentFormat.OpenXml.Features;
 internal sealed class NamespacePrefixOverride
 {
     private const string XmlnsNamespace = "http://www.w3.org/2000/xmlns/";
+    private const string XmlNamespace = "http://www.w3.org/XML/1998/namespace";
 
     private readonly IOpenXmlNamespacePrefixFeature _feature;
 
@@ -87,6 +88,13 @@ internal sealed class NamespacePrefixOverride
         // A prefix cannot be bound to the empty namespace, so the feature is not asked about it.
         if (string.IsNullOrEmpty(ns))
         {
+            return written;
+        }
+
+        // XML Namespaces 1.0 binds the XML namespace to the xml prefix only, so it is not asked about either.
+        if (string.Equals(ns, XmlNamespace, StringComparison.Ordinal))
+        {
+            Observe(written, ns);
             return written;
         }
 

@@ -322,6 +322,78 @@ namespace DocumentFormat.OpenXml.Framework.Tests
             Assert.Equal(Declaration + DefaultWorksheet, ReadAll(partStream));
         }
 
+        [Fact]
+        public void WithoutAFeatureAnUnboundExtendedAttributeKeepsTheWritersPrefix()
+        {
+            const string W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+
+            Worksheet Create()
+            {
+                var worksheet = new Worksheet(new SheetData());
+                worksheet.SetAttribute(new OpenXmlAttribute(string.Empty, "id", W, "1"));
+                return worksheet;
+            }
+
+            Assert.DoesNotContain(" w:id=", SaveToPart(Create, feature: null), StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void AnUnparsedChildThatDeclaresTheSuppliedPrefixIsRejectedWhileThePartIsIntact()
+        {
+            using var stream = new MemoryStream();
+            using var document = SpreadsheetDocument.Create(stream, SpreadsheetDocumentType.Workbook, autoSave: false);
+
+            var worksheetPart = AddWorksheetPart(document, feature: null);
+            worksheetPart.Worksheet = NewWorksheet();
+            worksheetPart.Worksheet.Save();
+
+            document.Features.SetNamespacePrefixOverride(ns => ns == S ? "ss" : null);
+            worksheetPart.Worksheet = new Worksheet(new SheetData("<x:sheetData xmlns:x='" + S + "' xmlns:ss='urn:vendor'/>"));
+
+            Assert.Throws<InvalidOperationException>(() => worksheetPart.Worksheet.Save());
+
+            using var partStream = worksheetPart.GetStream(FileMode.Open, FileAccess.Read);
+            Assert.Equal(Declaration + PrefixedWorksheet, ReadAll(partStream));
+        }
+
+        [Fact]
+        public void TheXmlNamespaceIsNotAskedAbout()
+        {
+            const string Raw = "<x:worksheet xmlns:x='" + S + "'><x:sheetData /><xml:payload /></x:worksheet>";
+
+            var asked = new List<string>();
+            var feature = OpenXmlNamespacePrefix.Create(ns =>
+            {
+                asked.Add(ns);
+                return ns == S ? string.Empty : "vendorAlias";
+            });
+
+            var xml = SaveToPart(() => new Worksheet(Raw), feature);
+
+            Assert.Equal(Declaration + "<worksheet xmlns:x=\"" + S + "\" xmlns=\"" + S + "\"><sheetData /><xml:payload /></worksheet>", xml);
+            Assert.All(asked, ns => Assert.Equal(S, ns));
+        }
+
+        [Fact]
+        public void ThePartWriterDecidesThePrefixesOfARootFromAnotherPackage()
+        {
+            using var sourceStream = new MemoryStream();
+            using var source = SpreadsheetDocument.Create(sourceStream, SpreadsheetDocumentType.Workbook, autoSave: false);
+
+            var sourcePart = AddWorksheetPart(source, OpenXmlNamespacePrefix.DefaultFor(S));
+            sourcePart.Worksheet = NewWorksheet();
+
+            using var target = new MemoryStream();
+
+            using (var writer = new OpenXmlPartWriter(target))
+            {
+                writer.WriteStartDocument();
+                writer.WriteElement(sourcePart.Worksheet);
+            }
+
+            Assert.Equal(ByteOrderMark + Declaration + PrefixedWorksheet, ReadAll(target));
+        }
+
         private static Worksheet NewWorksheet()
             => new(new SheetData(new Row(new Cell { CellReference = "A1" })));
 

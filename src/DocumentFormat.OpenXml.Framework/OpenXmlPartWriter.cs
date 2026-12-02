@@ -425,7 +425,15 @@ namespace DocumentFormat.OpenXml
 
             ThrowIfObjectDisposed();
 
-            elementObject.WriteTo(_xmlWriter);
+            // The writer decides the prefixes, not a feature registered where a part root came from.
+            if (elementObject is OpenXmlPartRootElement root)
+            {
+                root.WriteWithWriterPrefixes(_xmlWriter);
+            }
+            else
+            {
+                elementObject.WriteTo(_xmlWriter);
+            }
 
             _isLeafTextElementStart = false;
         }

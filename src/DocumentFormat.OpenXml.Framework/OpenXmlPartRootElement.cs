@@ -314,6 +314,12 @@ namespace DocumentFormat.OpenXml
         }
 
         /// <summary>
+        /// Writes this tree with whatever prefix override <paramref name="xmlWriter"/> carries,
+        /// ignoring a feature registered for the tree itself.
+        /// </summary>
+        internal void WriteWithWriterPrefixes(XmlWriter xmlWriter) => WriteToCore(xmlWriter, declarations: null);
+
+        /// <summary>
         /// Creates the prefix override for one write of this tree when an
         /// <see cref="IOpenXmlNamespacePrefixFeature"/> is registered, and reports to it every prefix
         /// the tree binds, so that a prefix the feature cannot be given is rejected before anything

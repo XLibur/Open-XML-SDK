@@ -25,7 +25,7 @@ namespace DocumentFormat.OpenXml.Framework.Tests
         private const string Stored = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n"
             + "<x:worksheet xmlns:x=\"" + S + "\" xmlns:v='urn:vendor'><x:sheetData><x:row r=\"1\"><x:c v:id=\"1\"/></x:row></x:sheetData><v:custom/><!--kept--></x:worksheet>";
 
-        private const string Rewritten = "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\r\n"
+        private const string Rewritten = "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n"
             + "<worksheet xmlns:x=\"" + S + "\" xmlns:v=\"urn:vendor\" xmlns=\"" + S + "\"><sheetData><row r=\"1\"><c v:id=\"1\" /></row></sheetData><v:custom /><!--kept--></worksheet>";
 
         private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
@@ -233,6 +233,44 @@ namespace DocumentFormat.OpenXml.Framework.Tests
             }
 
             return markup;
+        }
+
+        [Fact]
+        public void ACustomXmlPartWithAnOpenXmlContentTypeIsLeftAlone()
+        {
+            const string Custom = "<x:data xmlns:x='" + S + "'/>";
+
+            using var stream = new MemoryStream();
+            Uri customUri;
+
+            using (var document = SpreadsheetDocument.Create(stream, SpreadsheetDocumentType.Workbook))
+            {
+                var workbookPart = document.AddWorkbookPart();
+                workbookPart.Workbook = new Workbook();
+
+                var customPart = workbookPart.AddCustomXmlPart("application/vnd.vendor+xml");
+                customUri = customPart.Uri;
+
+                Feed(customPart, Utf8.GetBytes(Custom));
+            }
+
+            Rewrite(stream, OpenXmlNamespacePrefix.DefaultFor(S));
+
+            Assert.Equal(Custom, Utf8.GetString(ReadPart(stream, customUri.OriginalString)));
+        }
+
+        [Fact]
+        public void ACarriageReturnInTextIsKept()
+        {
+            const string Stored = "<x:worksheet xmlns:x=\"" + S + "\"><x:sheetData /><x:t>a&#xD;b</x:t></x:worksheet>";
+
+            using var stream = CreatePackage(Utf8.GetBytes(Stored));
+
+            Rewrite(stream, OpenXmlNamespacePrefix.DefaultFor(S));
+
+            Assert.Equal(
+                "<?xml version=\"1.0\" encoding=\"utf-8\"?><worksheet xmlns:x=\"" + S + "\" xmlns=\"" + S + "\"><sheetData /><t>a&#xD;b</t></worksheet>",
+                Utf8.GetString(ReadPart(stream, WorksheetUri)));
         }
 
         private static void Rewrite(MemoryStream stream, IOpenXmlNamespacePrefixFeature? feature)
