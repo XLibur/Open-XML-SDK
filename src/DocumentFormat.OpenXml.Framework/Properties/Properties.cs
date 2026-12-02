@@ -5,8 +5,8 @@ using System;
 using System.Resources;
 using System.Runtime.CompilerServices;
 
-[assembly: InternalsVisibleTo("DocumentFormat.OpenXml")]
-[assembly: InternalsVisibleTo("DocumentFormat.OpenXml.Linq")]
+[assembly: InternalsVisibleTo("XLibur.DocumentFormat.OpenXml")]
+[assembly: InternalsVisibleTo("XLibur.DocumentFormat.OpenXml.Linq")]
 
 // For testing
 [assembly: InternalsVisibleTo("DocumentFormat.OpenXml.Tests")]
