@@ -79,12 +79,11 @@ internal sealed class NamespacePrefixOverrideXmlWriter : ForwardingXmlWriter
     /// translated the way the reader that loads a typed tree translates them.
     /// </summary>
     internal static XmlReader CreateCopyReader(TextReader xml)
-    {
-        var settings = OpenXmlElementContext.CreateDefaultXmlReaderSettings();
-        settings.ConformanceLevel = ConformanceLevel.Fragment;
+        => XmlReader.Create(xml, OpenXmlElementContext.CreateDefaultXmlReaderSettings());
 
-        return XmlReader.Create(xml, settings);
-    }
+    /// <inheritdoc cref="CreateCopyReader(TextReader)"/>
+    internal static XmlReader CreateCopyReader(Stream xml)
+        => XmlReader.Create(xml, OpenXmlElementContext.CreateDefaultXmlReaderSettings());
 
     /// <summary>
     /// Writes XML that exists only as text, with the override applied. The copy is lexical: the
@@ -95,10 +94,34 @@ internal sealed class NamespacePrefixOverrideXmlWriter : ForwardingXmlWriter
     {
         using var reader = CreateCopyReader(new StringReader(outerXml));
 
+        Copy(reader, writeDeclaration: false);
+    }
+
+    /// <summary>
+    /// Writes a whole document from <paramref name="reader"/>, its XML declaration included, with
+    /// the override applied. The copy is lexical, as for <see cref="WriteRawXml"/>.
+    /// </summary>
+    /// <exception cref="XmlException">The document is not well-formed XML.</exception>
+    public void WriteDocument(XmlReader reader) => Copy(reader, writeDeclaration: true);
+
+    private void Copy(XmlReader reader, bool writeDeclaration)
+    {
         reader.Read();
 
         if (reader.NodeType == XmlNodeType.XmlDeclaration)
         {
+            if (writeDeclaration)
+            {
+                if (reader.GetAttribute("standalone") is { } standalone)
+                {
+                    WriteStartDocument(standalone == "yes");
+                }
+                else
+                {
+                    WriteStartDocument();
+                }
+            }
+
             reader.Read();
         }
 

@@ -9,3 +9,4 @@ static DocumentFormat.OpenXml.Features.OpenXmlNamespacePrefix.Create(System.Func
 static DocumentFormat.OpenXml.Features.OpenXmlNamespacePrefix.DefaultFor(params string![]! namespaceUris) -> DocumentFormat.OpenXml.Features.IOpenXmlNamespacePrefixFeature!
 DocumentFormat.OpenXml.OpenXmlPartWriterSettings.NamespacePrefixes.get -> DocumentFormat.OpenXml.Features.IOpenXmlNamespacePrefixFeature?
 DocumentFormat.OpenXml.OpenXmlPartWriterSettings.NamespacePrefixes.set -> void
+static DocumentFormat.OpenXml.Features.NamespacePrefixFeatureExtensions.RewriteNamespacePrefixes(this DocumentFormat.OpenXml.Packaging.OpenXmlPackage! package) -> void
