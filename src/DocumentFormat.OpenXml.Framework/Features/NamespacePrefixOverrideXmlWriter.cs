@@ -2,7 +2,9 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.IO;
-using System.Text;
+#if FEATURE_ASYNC_SAX_XML
+using System.Threading.Tasks;
+#endif
 using System.Xml;
 
 namespace DocumentFormat.OpenXml.Features;
@@ -37,15 +39,27 @@ namespace DocumentFormat.OpenXml.Features;
 internal sealed class NamespacePrefixOverrideXmlWriter : ForwardingXmlWriter
 {
     private readonly NamespacePrefixOverride _override;
+    private readonly bool _ownsInner;
 
-    // The namespace declaration being written, whose value arrives in separate calls.
+    // A namespace declaration is held back until its value, the namespace, has arrived, and is
+    // sent on only once the override has accepted it. A rejected declaration then leaves the inner
+    // writer between two attributes, where it can still be closed, rather than inside one.
     private string? _declaredPrefix;
-    private StringBuilder? _declaredNamespace;
+    private string? _declaredNamespace;
+    private string? _xmlnsAttributeNamespace;
 
-    public NamespacePrefixOverrideXmlWriter(XmlWriter writer, NamespacePrefixOverride @override)
+    /// <param name="writer">The writer to decorate.</param>
+    /// <param name="override">The override of the write that <paramref name="writer"/> serves.</param>
+    /// <param name="ownsInner">
+    /// <see langword="true"/> when this decorator is the only handle to <paramref name="writer"/>,
+    /// so that closing it closes the writer. Otherwise the caller owns the writer, which outlives
+    /// this decorator.
+    /// </param>
+    public NamespacePrefixOverrideXmlWriter(XmlWriter writer, NamespacePrefixOverride @override, bool ownsInner = false)
         : base(writer)
     {
         _override = @override;
+        _ownsInner = ownsInner;
     }
 
     /// <summary>
@@ -105,42 +119,77 @@ internal sealed class NamespacePrefixOverrideXmlWriter : ForwardingXmlWriter
         if (_declaredPrefix is null)
         {
             _override.Observe(prefix, ns);
+            Inner.WriteStartAttribute(prefix, localName, ns);
         }
         else
         {
-            _declaredNamespace?.Clear();
+            _xmlnsAttributeNamespace = ns;
+            _declaredNamespace = null;
         }
-
-        Inner.WriteStartAttribute(prefix, localName, ns);
     }
 
     public override void WriteString(string? text)
     {
-        if (_declaredPrefix is not null)
+        if (_declaredPrefix is null)
         {
-            (_declaredNamespace ??= new StringBuilder()).Append(text);
+            Inner.WriteString(text);
         }
-
-        Inner.WriteString(text);
+        else
+        {
+            _declaredNamespace += text;
+        }
     }
 
     public override void WriteEndAttribute()
     {
-        // Reported before the inner writer ends the attribute, so that a conflict is described by
-        // this feature's message rather than by the writer's.
-        if (_declaredPrefix is { } declaredPrefix)
+        if (_declaredPrefix is not { } declaredPrefix)
         {
-            _declaredPrefix = null;
-            _override.ObserveDeclaration(declaredPrefix, _declaredNamespace?.ToString() ?? string.Empty);
+            Inner.WriteEndAttribute();
+            return;
         }
 
+        var declaredNamespace = _declaredNamespace ?? string.Empty;
+
+        _declaredPrefix = null;
+        _override.ObserveDeclaration(declaredPrefix, declaredNamespace);
+
+        if (declaredPrefix.Length == 0)
+        {
+            Inner.WriteStartAttribute(string.Empty, OpenXmlElementContext.XmlnsPrefix, _xmlnsAttributeNamespace);
+        }
+        else
+        {
+            Inner.WriteStartAttribute(OpenXmlElementContext.XmlnsPrefix, declaredPrefix, _xmlnsAttributeNamespace);
+        }
+
+        Inner.WriteString(declaredNamespace);
         Inner.WriteEndAttribute();
     }
 
-    /// <summary>
-    /// Does nothing. The wrapped writer is owned by the caller and outlives this decorator.
-    /// </summary>
     public override void Close()
     {
+        if (_ownsInner)
+        {
+            Inner.Close();
+        }
     }
+
+#if FEATURE_ASYNC_SAX_XML
+    public override Task WriteStartElementAsync(string? prefix, string localName, string? ns)
+        => Inner.WriteStartElementAsync(_override.ElementPrefix(prefix, ns), localName, ns);
+
+    protected override Task WriteAttributeAsync(string? prefix, string localName, string? ns, string value)
+    {
+        if (NamespacePrefixOverride.DeclaredPrefix(prefix, localName) is { } declaredPrefix)
+        {
+            _override.ObserveDeclaration(declaredPrefix, value);
+        }
+        else
+        {
+            _override.Observe(prefix, ns);
+        }
+
+        return base.WriteAttributeAsync(prefix, localName, ns, value);
+    }
+#endif
 }

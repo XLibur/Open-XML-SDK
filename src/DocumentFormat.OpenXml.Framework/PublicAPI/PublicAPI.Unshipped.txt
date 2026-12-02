@@ -7,3 +7,5 @@ static DocumentFormat.OpenXml.Features.NamespacePrefixFeatureExtensions.SetNames
 static DocumentFormat.OpenXml.Features.NamespacePrefixFeatureExtensions.SetNamespacePrefixOverride(this DocumentFormat.OpenXml.Features.IFeatureCollection! features, System.Func<string!, string?>! resolver) -> void
 static DocumentFormat.OpenXml.Features.OpenXmlNamespacePrefix.Create(System.Func<string!, string?>! resolver) -> DocumentFormat.OpenXml.Features.IOpenXmlNamespacePrefixFeature!
 static DocumentFormat.OpenXml.Features.OpenXmlNamespacePrefix.DefaultFor(params string![]! namespaceUris) -> DocumentFormat.OpenXml.Features.IOpenXmlNamespacePrefixFeature!
+DocumentFormat.OpenXml.OpenXmlPartWriterSettings.NamespacePrefixes.get -> DocumentFormat.OpenXml.Features.IOpenXmlNamespacePrefixFeature?
+DocumentFormat.OpenXml.OpenXmlPartWriterSettings.NamespacePrefixes.set -> void

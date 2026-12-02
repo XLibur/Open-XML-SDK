@@ -5,6 +5,7 @@ using DocumentFormat.OpenXml.Features;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 #if FEATURE_ASYNC_SAX_XML
@@ -22,6 +23,7 @@ namespace DocumentFormat.OpenXml.Framework.Tests
         private const string Declaration = "<?xml version=\"1.0\" encoding=\"utf-8\"?>";
         private const string RawWorksheet = "<x:worksheet xmlns:x='" + S + "'><x:sheetData><x:row r='1'/></x:sheetData></x:worksheet>";
         private const string DefaultRawWorksheet = "<worksheet xmlns:x=\"" + S + "\" xmlns=\"" + S + "\"><sheetData><row r=\"1\" /></sheetData></worksheet>";
+        private const string DefaultWorksheet = "<worksheet xmlns=\"" + S + "\"><sheetData><row><c r=\"A1\" /></row></sheetData></worksheet>";
         private const string PrefixedWorksheet = "<x:worksheet xmlns:x=\"" + S + "\"><x:sheetData><x:row><x:c r=\"A1\" /></x:row></x:sheetData></x:worksheet>";
 
         [Fact]
@@ -172,6 +174,124 @@ namespace DocumentFormat.OpenXml.Framework.Tests
             // Cleared so that disposing the document does not fail the same way.
             document.Features.Set<IOpenXmlNamespacePrefixFeature>(null);
         }
+
+        [Fact]
+        public void ThePartWriterUsesTheFeatureOfThePackage()
+        {
+            var xml = WriteThroughPartWriter(OpenXmlNamespacePrefix.DefaultFor(S), settings: null, WriteWorksheet);
+
+            Assert.Equal(ByteOrderMark + Declaration + DefaultWorksheet, xml);
+        }
+
+        [Fact]
+        public void ThePartWriterOverAStreamUsesTheFeatureInItsSettings()
+        {
+            var settings = new OpenXmlPartWriterSettings { NamespacePrefixes = OpenXmlNamespacePrefix.DefaultFor(S) };
+
+            Assert.Equal(ByteOrderMark + Declaration + DefaultWorksheet, WriteThroughStreamWriter(settings, WriteWorksheet));
+        }
+
+        [Fact]
+        public void TheFeatureInTheSettingsWinsOverTheFeatureOfThePackage()
+        {
+            var settings = new OpenXmlPartWriterSettings { NamespacePrefixes = OpenXmlNamespacePrefix.Create(ns => ns == S ? "ss" : null) };
+
+            var xml = WriteThroughPartWriter(OpenXmlNamespacePrefix.DefaultFor(S), settings, WriteWorksheet);
+
+            Assert.Equal(
+                ByteOrderMark + Declaration + "<ss:worksheet xmlns:ss=\"" + S + "\"><ss:sheetData><ss:row><ss:c r=\"A1\" /></ss:row></ss:sheetData></ss:worksheet>",
+                xml);
+        }
+
+        [Fact]
+        public void ThePartWriterAppliesTheOverrideToElementsItIsHandedWhole()
+        {
+            var xml = WriteThroughPartWriter(OpenXmlNamespacePrefix.DefaultFor(S), settings: null, writer =>
+            {
+                writer.WriteStartElement(new Worksheet());
+                writer.WriteElement(new SheetData("<x:sheetData xmlns:x='" + S + "'><x:row r='1'/></x:sheetData>"));
+                writer.WriteEndElement();
+            });
+
+            Assert.Equal(
+                ByteOrderMark + Declaration + "<worksheet xmlns=\"" + S + "\"><sheetData xmlns:x=\"" + S + "\"><row r=\"1\" /></sheetData></worksheet>",
+                xml);
+
+            xml = WriteThroughPartWriter(OpenXmlNamespacePrefix.DefaultFor(S), settings: null, writer => writer.WriteElement(NewWorksheet()));
+
+            Assert.Equal(ByteOrderMark + Declaration + DefaultWorksheet, xml);
+        }
+
+        [Fact]
+        public void ThePartWriterRejectsAConflictingPrefixAtTheCallThatWritesIt()
+        {
+            using var stream = new MemoryStream();
+            var settings = new OpenXmlPartWriterSettings { NamespacePrefixes = OpenXmlNamespacePrefix.Create(ns => ns == S ? "ss" : null) };
+
+            using var writer = new OpenXmlPartWriter(stream, settings);
+
+            writer.WriteStartElement(new Worksheet());
+
+            var exception = Assert.Throws<InvalidOperationException>(() => writer.WriteStartElement(
+                new SheetData(),
+                Array.Empty<OpenXmlAttribute>(),
+                new[] { new KeyValuePair<string, string>("ss", "urn:vendor") }));
+
+            Assert.Contains("'ss'", exception.Message, StringComparison.Ordinal);
+            Assert.Contains("urn:vendor", exception.Message, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void ClosingThePartWriterClosesTheOutputUnderTheOverride()
+        {
+            var stream = new MemoryStream();
+            var settings = new OpenXmlPartWriterSettings
+            {
+                CloseOutput = true,
+                NamespacePrefixes = OpenXmlNamespacePrefix.DefaultFor(S),
+            };
+
+            using (var writer = new OpenXmlPartWriter(stream, settings))
+            {
+                WriteWorksheet(writer);
+            }
+
+            Assert.False(stream.CanWrite);
+            Assert.Equal(ByteOrderMark + Declaration + DefaultWorksheet, new UTF8Encoding(false).GetString(stream.ToArray()));
+        }
+
+#if FEATURE_ASYNC_SAX_XML
+        [Fact]
+        public async Task TheAsynchronousPartWriterAppliesTheOverride()
+        {
+            const string Expected = ByteOrderMark + Declaration + "<worksheet xmlns=\"" + S + "\"><sheetData><row r=\"1\" /></sheetData></worksheet>";
+
+            var feature = OpenXmlNamespacePrefix.DefaultFor(S);
+
+            Assert.Equal(Expected, await WriteThroughPartWriterAsync(feature, new OpenXmlPartWriterSettings { Async = true }));
+            Assert.Equal(Expected, await WriteThroughStreamWriterAsync(new OpenXmlPartWriterSettings { Async = true, NamespacePrefixes = feature }));
+        }
+
+        [Fact]
+        public async Task TheAsynchronousPartWriterRejectsAConflictingPrefix()
+        {
+            using var stream = new MemoryStream();
+            var settings = new OpenXmlPartWriterSettings
+            {
+                Async = true,
+                NamespacePrefixes = OpenXmlNamespacePrefix.Create(ns => ns == S ? "ss" : null),
+            };
+
+            using var writer = new OpenXmlPartWriter(stream, settings);
+
+            await writer.WriteStartElementAsync(new Worksheet());
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => writer.WriteStartElementAsync(
+                new SheetData(),
+                Array.Empty<OpenXmlAttribute>(),
+                new[] { new KeyValuePair<string, string>("ss", "urn:vendor") }));
+        }
+#endif
 
         private static Worksheet NewWorksheet()
             => new(new SheetData(new Row(new Cell { CellReference = "A1" })));
