@@ -32,4 +32,4 @@ Version checks, the changelog roll, the build and the pack all happen before any
 
 ## After the first release
 
-Package validation compares each package with the upstream `DocumentFormat.OpenXml*` 3.5.1 packages. After the first XLibur release, change `PackageValidationBaselineName` and `PackageValidationBaselineVersion` in [src/Directory.Build.targets](src/Directory.Build.targets) to that release, and remove the `CP0003;PKV006` suppression.
+Package validation has no baseline yet, because the upstream packages contain differently named assemblies. After the first XLibur release, set `PackageValidationBaselineVersion` in [src/Directory.Build.targets](src/Directory.Build.targets) to that release, so later releases are checked for breaking API changes.
