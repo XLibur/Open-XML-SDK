@@ -116,7 +116,7 @@ namespace DocumentFormat.OpenXml.Packaging
 
         private XElement? LoadRootXElementFromStream()
         {
-            using Stream stream = _part.GetStream(FileMode.OpenOrCreate, FileAccess.Read);
+            using Stream stream = _part.PackagePart.OpenRead();
 
             if (stream.Length == 0)
             {

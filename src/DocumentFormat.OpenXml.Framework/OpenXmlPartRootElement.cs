@@ -93,7 +93,7 @@ namespace DocumentFormat.OpenXml
             // Accessed before stream as it may cause the stream to reload
             var strictRelationshipFound = openXmlPart.OpenXmlPackage.StrictRelationshipFound;
 
-            using (Stream partStream = openXmlPart.GetStream(FileMode.Open))
+            using (Stream partStream = openXmlPart.PackagePart.OpenRead())
             {
                 LoadFromPart(openXmlPart, partStream, strictRelationshipFound);
             }

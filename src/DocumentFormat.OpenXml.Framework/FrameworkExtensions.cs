@@ -28,7 +28,7 @@ namespace DocumentFormat.OpenXml
 
         public static MemoryStream CopyToMemoryStream(this OpenXmlPart part)
         {
-            using (var stream = part.GetStream())
+            using (var stream = part.PackagePart.OpenRead())
             {
                 return stream.CopyToMemoryStream();
             }

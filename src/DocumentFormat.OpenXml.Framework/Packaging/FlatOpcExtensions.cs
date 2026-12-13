@@ -98,7 +98,7 @@ public static class FlatOpcExtensions
         if (part.ContentType.EndsWith("xml", StringComparison.Ordinal) &&
             !altChunkPartUris.Contains(part.Uri))
         {
-            using var stream = part.GetStream();
+            using var stream = part.OpenRead();
             using var streamReader = new StreamReader(stream);
             using var xmlReader = XmlReader.Create(streamReader, settings);
 
@@ -128,7 +128,7 @@ public static class FlatOpcExtensions
 
     private static string ToChunkedBase64String(IPackagePart part)
     {
-        using var stream = part.GetStream();
+        using var stream = part.OpenRead();
         var size = checked((int)stream.Length);
         var buffer = new byte[size];
         stream.ReadExactly(buffer);
