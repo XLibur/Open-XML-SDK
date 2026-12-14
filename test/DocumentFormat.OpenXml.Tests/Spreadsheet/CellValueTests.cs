@@ -181,11 +181,15 @@ namespace DocumentFormat.OpenXml.Tests
             Assert.Equal(num, result);
         }
 
-        [InlineData("987.6E+8", 9.876E+10)]
-        [InlineData("-12.34E-7", -1.234E-6)]
+        // The expected value is a string because .NET 11 converts a double attribute argument to decimal
+        // without rounding it to 15 significant digits, so -1.234E-6 no longer becomes -0.000001234.
+        [InlineData("987.6E+8", "98760000000")]
+        [InlineData("-12.34E-7", "-0.000001234")]
         [Theory]
-        public void CellDecimalTestExponential(string num, decimal expected)
+        public void CellDecimalTestExponential(string num, string expectedText)
         {
+            var expected = decimal.Parse(expectedText, CultureInfo.InvariantCulture);
+
             var value = new CellValue(num);
 
             Assert.Equal(num, value.Text);

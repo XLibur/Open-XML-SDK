@@ -37,6 +37,12 @@ jobs:
 
     - name: Install .NET Core
       uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: |
+          8.0.x
+          10.0.x
+    - name: Install global.json .NET
+      uses: actions/setup-dotnet@v6
 
     - name: Restore
       run: dotnet restore --verbosity normal
