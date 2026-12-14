@@ -60,7 +60,7 @@ namespace DocumentFormat.OpenXml
                 throw new ArgumentNullException(nameof(openXmlPart));
             }
 
-            return openXmlPart.GetStream(FileMode.Open);
+            return openXmlPart.PackagePart.OpenRead();
         }
 
         /// <summary>

@@ -120,7 +120,7 @@ public static class NamespacePrefixFeatureExtensions
     private static void RewriteStoredXml(OpenXmlPart part, NamespacePrefixOverride prefixOverride)
     {
         // Checked on the stored stream itself, so the size limit applies before anything is buffered.
-        using (var source = part.GetStream(FileMode.Open, FileAccess.Read))
+        using (var source = part.PackagePart.OpenRead())
         {
             if (source.Length == 0)
             {
@@ -138,7 +138,7 @@ public static class NamespacePrefixFeatureExtensions
         // The part is read from and written to the same storage, so its stored form is copied first.
         using var stored = new MemoryStream();
 
-        using (var source = part.GetStream(FileMode.Open, FileAccess.Read))
+        using (var source = part.PackagePart.OpenRead())
         {
             source.CopyTo(stored);
         }

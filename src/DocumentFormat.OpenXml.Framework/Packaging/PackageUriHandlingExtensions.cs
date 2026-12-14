@@ -50,7 +50,7 @@ internal static class PackageUriHandlingExtensions
 
     private static XDocument? WalkRelationships(IPackagePart part, RewrittenUriCollection uris, bool isDisposing)
     {
-        using var stream = part.GetStream(FileMode.Open, FileAccess.Read);
+        using var stream = part.OpenRead();
         using var reader = new StreamReader(stream);
 
         var doc = XDocument.Load(reader);

@@ -93,8 +93,14 @@ namespace DocumentFormat.OpenXml
             // Accessed before stream as it may cause the stream to reload
             var strictRelationshipFound = openXmlPart.OpenXmlPackage.StrictRelationshipFound;
 
-            using (Stream partStream = openXmlPart.GetStream(FileMode.Open))
+            using (Stream partStream = openXmlPart.PackagePart.OpenRead())
             {
+                if (partStream.Length == 0)
+                {
+                    // Nothing is stored to reload, so the unsaved tree is abandoned as Reload() documents.
+                    openXmlPart.UnloadRootElement();
+                }
+
                 LoadFromPart(openXmlPart, partStream, strictRelationshipFound);
             }
         }

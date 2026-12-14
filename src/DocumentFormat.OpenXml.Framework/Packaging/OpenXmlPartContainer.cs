@@ -1309,7 +1309,7 @@ namespace DocumentFormat.OpenXml.Packaging
                 // }
 
                 // copy the stream
-                using (var stream = part.GetStream())
+                using (var stream = part.PackagePart.OpenRead())
                 {
                     child.FeedData(stream);
                 }
@@ -1374,7 +1374,7 @@ namespace DocumentFormat.OpenXml.Packaging
                     var newDataPart = new MediaDataPart(InternalOpenXmlPackage, key.ContentType, key.Uri);
 
                     // copy the stream
-                    using (var stream = key.GetStream())
+                    using (var stream = key.PackagePart.OpenRead())
                     {
                         newDataPart.FeedData(stream);
                     }
@@ -1397,7 +1397,7 @@ namespace DocumentFormat.OpenXml.Packaging
                     var newDataPart = new MediaDataPart(InternalOpenXmlPackage, key.ContentType, key.Uri);
 
                     // copy the stream
-                    using (var stream = key.GetStream())
+                    using (var stream = key.PackagePart.OpenRead())
                     {
                         newDataPart.FeedData(stream);
                     }

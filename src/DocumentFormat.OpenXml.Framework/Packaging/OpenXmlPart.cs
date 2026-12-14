@@ -466,7 +466,7 @@ namespace DocumentFormat.OpenXml.Packaging
                 return false;
             }
 
-            using (Stream stream = GetStream())
+            using (Stream stream = PackagePart.OpenRead())
             {
                 return stream.Length == 0;
             }
@@ -510,7 +510,7 @@ namespace DocumentFormat.OpenXml.Packaging
                 // Accessed before stream as it may cause the stream to reload
                 var strictRelationshipFound = OpenXmlPackage.StrictRelationshipFound;
 
-                using (Stream stream = GetStream(FileMode.OpenOrCreate, FileAccess.Read))
+                using (Stream stream = PackagePart.OpenRead())
                 {
                     if (stream.Length < 4)
                     {
