@@ -23,7 +23,7 @@ namespace DocumentFormat.OpenXml.Validation.Semantic
 
             _attribute = attribute;
 
-            if (!pattern.StartsWith('^') || !pattern.EndsWith('$'))
+            if (pattern[0] != '^' || pattern[pattern.Length - 1] != '$')
             {
                 pattern = string.Concat("^", pattern, "$");
             }

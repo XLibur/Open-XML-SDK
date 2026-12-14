@@ -101,6 +101,7 @@ jobs:
         dotnet-version: |
           6.0.x
           8.0.x
+          10.0.x
     - name: Install global.json .NET
       uses: actions/setup-dotnet@v6
     - name: Restore
@@ -108,7 +109,7 @@ jobs:
     - name: Build
       run: dotnet build --no-restore --configuration ${{ matrix.configuration }} --verbosity normal
     - name: Test
-      run: dotnet test --no-restore --configuration ${{ matrix.configuration }} -- --results-directory ${{ github.workspace }}/test-results/ --report-xunit-trx
+      run: dotnet test --no-restore --configuration ${{ matrix.configuration }} --results-directory ${{ github.workspace }}/test-results/ --report-xunit-trx
     - name: Upload Test Results
       if: always()
       uses: actions/upload-artifact@v7
