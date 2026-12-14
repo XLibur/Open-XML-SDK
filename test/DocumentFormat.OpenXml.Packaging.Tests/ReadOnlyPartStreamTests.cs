@@ -81,7 +81,7 @@ public class ReadOnlyPartStreamTests
     }
 
     [Fact]
-    public void ReloadingAPartWithAnUnsavedRootKeepsTheRoot()
+    public void ReloadingAPartWithNoStoredContentAbandonsTheUnsavedRoot()
     {
         using var stream = new MemoryStream();
         using var document = SpreadsheetDocument.Create(stream, SpreadsheetDocumentType.Workbook);
@@ -92,7 +92,24 @@ public class ReadOnlyPartStreamTests
 
         workbook.Reload();
 
-        Assert.True(workbookPart.IsRootElementLoaded);
+        Assert.False(workbookPart.IsRootElementLoaded);
+    }
+
+    [Fact]
+    public void ReadingAPartWithNoStoredContentKeepsTheUnsavedRoot()
+    {
+        using var stream = new MemoryStream();
+        using var document = SpreadsheetDocument.Create(stream, SpreadsheetDocumentType.Workbook);
+
+        var workbookPart = document.AddWorkbookPart();
+        var workbook = new Workbook(new Sheets());
+        workbookPart.Workbook = workbook;
+
+        using (var copy = workbookPart.CopyToMemoryStream())
+        {
+            Assert.Equal(0, copy.Length);
+        }
+
         Assert.Same(workbook, workbookPart.Workbook);
     }
 
