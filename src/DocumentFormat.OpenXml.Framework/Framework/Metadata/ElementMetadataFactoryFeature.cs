@@ -26,11 +26,7 @@ namespace DocumentFormat.OpenXml.Framework.Metadata
                 return result;
             }
 
-            var metadata = CreateMetadata(element);
-
-            _lookup.TryAdd(type, metadata);
-
-            return metadata;
+            return _lookup.GetOrAdd(type, CreateMetadata(element));
         }
 
         private static ElementMetadata CreateMetadata(OpenXmlElement element)

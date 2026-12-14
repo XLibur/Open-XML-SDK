@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 - Creating an `OpenXmlReader` for a part no longer leaves the part's stream open when the reader fails to start, for example with `XmlException` on an empty part. Before, a later save of that part in an editable package threw `IOException` ("Entries cannot be opened multiple times in Update mode"), which could hide the first exception (#11).
 - `ToFlatOpcString()` and `ToFlatOpcDocument()` no longer throw `XmlException` ("Root element is missing") for a package that has an empty part with an XML content type. The part is exported as empty `pkg:binaryData`, so `FromFlatOpcString` and `FromFlatOpcDocument` restore it as an empty part (#12).
+- Validation no longer reports an error twice when the first documents to use an element type are validated at the same time on different threads. Each thread could build its own metadata for the type, so elements of one type in one document carried different copies of a constraint, and a constraint such as a unique attribute value check reported the same duplicate once per copy.
 
 ### Breaking Changes
 
