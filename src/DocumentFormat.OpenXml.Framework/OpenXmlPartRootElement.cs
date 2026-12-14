@@ -95,6 +95,12 @@ namespace DocumentFormat.OpenXml
 
             using (Stream partStream = openXmlPart.PackagePart.OpenRead())
             {
+                if (partStream.Length == 0)
+                {
+                    // Nothing is stored to reload, so the unsaved tree is abandoned as Reload() documents.
+                    openXmlPart.UnloadRootElement();
+                }
+
                 LoadFromPart(openXmlPart, partStream, strictRelationshipFound);
             }
         }
