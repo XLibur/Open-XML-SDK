@@ -2,7 +2,6 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using DocumentFormat.OpenXml.Framework;
-using System.Text;
 
 namespace DocumentFormat.OpenXml.Validation.Semantic
 {
@@ -58,43 +57,42 @@ namespace DocumentFormat.OpenXml.Validation.Semantic
                 return null;
             }
 
-            var attributesSb = new StringBuilder();
-            var existAttributeSb = new StringBuilder();
+            var presentCount = 0;
+
+            foreach (var attribute in _attributes)
+            {
+                if (TryFindAttribute(element, attribute, out var found) && found.Value is not null)
+                {
+                    presentCount++;
+                }
+            }
+
+            if (presentCount < 2)
+            {
+                return null;
+            }
+
+            var existAttributeSb = StringBuilderPool.Acquire();
             string? existAttribute2 = null;
 
             foreach (var attribute in _attributes)
             {
-                if (attributesSb.Length > 0)
-                {
-                    attributesSb.Append(',');
-                }
-
-                attributesSb.Append(attribute);
-
-                if (!TryFindAttribute(element, attribute, out var found))
+                if (!TryFindAttribute(element, attribute, out var found) || found.Value is null)
                 {
                     continue;
                 }
 
-                if (found.Value is not null)
+                if (existAttribute2 is not null)
                 {
-                    if (existAttribute2 is not null)
+                    if (existAttributeSb.Length > 0)
                     {
-                        if (existAttributeSb.Length > 0)
-                        {
-                            existAttributeSb.Append(',');
-                        }
-
-                        existAttributeSb.Append(existAttribute2);
+                        existAttributeSb.Append(',');
                     }
 
-                    existAttribute2 = found.ToString();
+                    existAttributeSb.Append(existAttribute2);
                 }
-            }
 
-            if (existAttributeSb.Length == 0)
-            {
-                return null;
+                existAttribute2 = found.Property.QName.ToString();
             }
 
             return new ValidationErrorInfo()
@@ -104,9 +102,9 @@ namespace DocumentFormat.OpenXml.Validation.Semantic
                 Node = element,
                 Description = SR.Format(
                     ValidationResources.Sem_AttributeMutualExclusive,
-                    existAttributeSb.ToString(),
+                    StringBuilderPool.GetStringAndRelease(existAttributeSb),
                     existAttribute2,
-                    attributesSb.ToString()),
+                    string.Join(",", _attributes)),
             };
         }
     }
