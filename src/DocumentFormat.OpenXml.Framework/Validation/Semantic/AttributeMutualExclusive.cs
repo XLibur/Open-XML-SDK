@@ -92,7 +92,7 @@ namespace DocumentFormat.OpenXml.Validation.Semantic
                     existAttributeSb.Append(existAttribute2);
                 }
 
-                existAttribute2 = found.ToString();
+                existAttribute2 = found.Property.QName.ToString();
             }
 
             return new ValidationErrorInfo()

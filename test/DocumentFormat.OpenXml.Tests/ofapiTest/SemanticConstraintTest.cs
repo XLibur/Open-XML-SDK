@@ -81,10 +81,10 @@ namespace DocumentFormat.OpenXml.Tests
             Assert.Null(constraint.ValidateCore(context));
 
             moveFromRangeStart.ColumnLast = 2;
-            Assert.Equal("Attribute 'DocumentFormat.OpenXml.Framework.Metadata.AttributeCollection+AttributeEntry' and 'DocumentFormat.OpenXml.Framework.Metadata.AttributeCollection+AttributeEntry' cannot be present at the same time. Only one of these attributes 'http://schemas.openxmlformats.org/wordprocessingml/2006/main:colFirst,http://schemas.openxmlformats.org/wordprocessingml/2006/main:colLast,http://schemas.openxmlformats.org/wordprocessingml/2006/main:name' can be present at a given time.", constraint.ValidateCore(context)?.Description);
+            Assert.Equal("Attribute 'http://schemas.openxmlformats.org/wordprocessingml/2006/main:colFirst' and 'http://schemas.openxmlformats.org/wordprocessingml/2006/main:colLast' cannot be present at the same time. Only one of these attributes 'http://schemas.openxmlformats.org/wordprocessingml/2006/main:colFirst,http://schemas.openxmlformats.org/wordprocessingml/2006/main:colLast,http://schemas.openxmlformats.org/wordprocessingml/2006/main:name' can be present at a given time.", constraint.ValidateCore(context)?.Description);
 
             moveFromRangeStart.Name = "n";
-            Assert.Equal("Attribute 'DocumentFormat.OpenXml.Framework.Metadata.AttributeCollection+AttributeEntry,DocumentFormat.OpenXml.Framework.Metadata.AttributeCollection+AttributeEntry' and 'DocumentFormat.OpenXml.Framework.Metadata.AttributeCollection+AttributeEntry' cannot be present at the same time. Only one of these attributes 'http://schemas.openxmlformats.org/wordprocessingml/2006/main:colFirst,http://schemas.openxmlformats.org/wordprocessingml/2006/main:colLast,http://schemas.openxmlformats.org/wordprocessingml/2006/main:name' can be present at a given time.", constraint.ValidateCore(context)?.Description);
+            Assert.Equal("Attribute 'http://schemas.openxmlformats.org/wordprocessingml/2006/main:colFirst,http://schemas.openxmlformats.org/wordprocessingml/2006/main:colLast' and 'http://schemas.openxmlformats.org/wordprocessingml/2006/main:name' cannot be present at the same time. Only one of these attributes 'http://schemas.openxmlformats.org/wordprocessingml/2006/main:colFirst,http://schemas.openxmlformats.org/wordprocessingml/2006/main:colLast,http://schemas.openxmlformats.org/wordprocessingml/2006/main:name' can be present at a given time.", constraint.ValidateCore(context)?.Description);
         }
     }
 }
