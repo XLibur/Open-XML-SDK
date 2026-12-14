@@ -238,5 +238,52 @@ namespace DocumentFormat.OpenXml.Tests
                 e => Assert.IsType<Spreadsheet.SheetViews>(e),
                 e => Assert.IsType<Spreadsheet.SheetData>(e));
         }
+
+        [Fact]
+        public void InnerTextOfEmptyElementIsEmpty()
+        {
+            Assert.Equal(string.Empty, new Paragraph().InnerText);
+        }
+
+        [Fact]
+        public void InnerTextOfSingleChildIsChildText()
+        {
+            var run = new Run(new Text("only"));
+
+            Assert.Equal("only", run.InnerText);
+            Assert.Equal("only", new Paragraph(run).InnerText);
+        }
+
+        [Fact]
+        public void InnerTextConcatenatesDescendantsInOrder()
+        {
+            var body = new Body(
+                new Paragraph(new Run(new Text("a")), new Run(), new Run(new Text("b"), new Text("c"))),
+                new Paragraph(),
+                new Paragraph(new Run(new Text("d"))));
+
+            Assert.Equal("abcd", body.InnerText);
+        }
+
+        [Fact]
+        public void InnerTextOfUnparsedElementReadsChildren()
+        {
+            var paragraph = new Paragraph("<w:p xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:r><w:t>x</w:t></w:r><w:r><w:t>y</w:t></w:r></w:p>");
+
+            Assert.Equal("xy", paragraph.InnerText);
+        }
+
+        [Fact]
+        public void InnerTextIsCorrectAfterBuildingLongAndShortStrings()
+        {
+            var longText = new string('L', 1000);
+            var longParagraph = new Paragraph(new Run(new Text(longText)), new Run(new Text("!")));
+            var shortParagraph = new Paragraph(new Run(new Text("s")), new Run(new Text("t")));
+
+            Assert.Equal("st", shortParagraph.InnerText);
+            Assert.Equal(longText + "!", longParagraph.InnerText);
+            Assert.Equal("st", shortParagraph.InnerText);
+            Assert.Equal("st", shortParagraph.InnerText);
+        }
     }
 }
