@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - The SDK now asks for read-only access whenever it reads part content: loading or reloading a root element, `OpenXmlReader`, validation, adding a part from another document, changing the document type, Flat OPC export and the LINQ to XML root. With System.IO.Packaging 11 on .NET 11, a document opened for editing now streams these parts instead of loading each one fully into memory. Public `GetStream` methods are unchanged.
 - Reading a part that has an unsaved root and no stored content, by creating an `OpenXmlReader` for it or by copying it, no longer detaches that root from the part. Before, the unsaved content was silently not saved. `Reload()` still abandons the unsaved root, as documented.
 
+### Fixed
+
+- Validation no longer reports an error twice when the first documents to use an element type are validated at the same time on different threads. Each thread could build its own metadata for the type, so elements of one type in one document carried different copies of a constraint, and a constraint such as a unique attribute value check reported the same duplicate once per copy.
+
 ### Breaking Changes
 
 - The packages and their assemblies are renamed to `XLibur.DocumentFormat.OpenXml`, `XLibur.DocumentFormat.OpenXml.Framework`, `XLibur.DocumentFormat.OpenXml.Linq` and `XLibur.DocumentFormat.OpenXml.Features`. Namespaces are unchanged, so code compiles as before after the package references are changed. Libraries compiled against Microsoft's `DocumentFormat.OpenXml*` assemblies must be rebuilt to use these ones.
