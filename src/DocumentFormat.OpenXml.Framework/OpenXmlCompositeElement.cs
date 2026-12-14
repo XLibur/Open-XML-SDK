@@ -128,7 +128,7 @@ namespace DocumentFormat.OpenXml
                     return string.Empty;
                 }
 
-                if (first.Next == first)
+                if (ReferenceEquals(first, _lastChild))
                 {
                     return first.InnerText;
                 }
