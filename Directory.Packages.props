@@ -36,12 +36,9 @@
 
   <!-- For libraries that are shipped we want to control the versions they are pinned to globally based off of TFM.
        System.IO.Packaging 11 streams parts of editable packages only in its net11.0 build, so net11.0 consumers must resolve 11.x. -->
-  <PropertyGroup>
-    <SystemIOPackagingVersion>8.0.1</SystemIOPackagingVersion>
-    <SystemIOPackagingVersion Condition="'$(TargetFramework)' == 'net10.0'">10.0.2</SystemIOPackagingVersion>
-    <SystemIOPackagingVersion Condition="'$(TargetFramework)' == 'net11.0'">11.0.1</SystemIOPackagingVersion>
-  </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="System.IO.Packaging" Version="$(SystemIOPackagingVersion)" />
+    <PackageVersion Include="System.IO.Packaging" Version="11.0.1" Condition="'$(TargetFramework)' == 'net11.0'" />
+    <PackageVersion Include="System.IO.Packaging" Version="10.0.2" Condition="'$(TargetFramework)' == 'net10.0'" />
+    <PackageVersion Include="System.IO.Packaging" Version="8.0.1" Condition="'$(TargetFramework)' != 'net11.0' And '$(TargetFramework)' != 'net10.0'" />
   </ItemGroup>
 </Project>

@@ -12,7 +12,8 @@ namespace DocumentFormat.OpenXml.Benchmarks;
 /// <summary>
 /// Reads a large worksheet from a document opened for editing. On .NET 11, System.IO.Packaging streams the part
 /// instead of inflating all of it into memory, so Allocated should drop by about the uncompressed part size
-/// compared with .NET 10. The read-only cases are the control: they stream on every runtime.
+/// compared with .NET 10. The read-only cases are the control: they stream on every runtime. The editable cases
+/// also pay for a writable copy of the package and for closing it, on every runtime.
 /// </summary>
 public class EditablePartReadBenchmarks
 {

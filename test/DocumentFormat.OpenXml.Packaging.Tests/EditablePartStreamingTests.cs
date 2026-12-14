@@ -49,6 +49,59 @@ public class EditablePartStreamingTests
         Assert.True(allocated >= partLength, $"allocated {allocated} bytes reading a {partLength} byte part");
 #endif
     }
+
+    [Fact]
+    public void AnEditableSaxReadCostsLittleMoreThanAReadOnlyOneOnlyOnNet11()
+    {
+        using var stream = CreateWorkbook(Rows);
+
+        MeasureSaxRead(stream, isEditable: false);
+        MeasureSaxRead(stream, isEditable: true);
+
+        var readOnly = MeasureSaxRead(stream, isEditable: false);
+        var editable = MeasureSaxRead(stream, isEditable: true);
+        var extra = editable - readOnly;
+
+        long partLength;
+        stream.Position = 0;
+        using (var document = SpreadsheetDocument.Open(stream, isEditable: false))
+        using (var partStream = document.WorkbookPart!.WorksheetParts.Single().GetStream(FileMode.Open, FileAccess.Read))
+        {
+            partLength = partStream.Length;
+        }
+
+#if NET11_0_OR_GREATER
+        Assert.True(extra < partLength / 4, $"editing added {extra} bytes to a SAX read of a {partLength} byte part");
+#else
+        Assert.True(extra >= partLength * 3 / 4, $"editing added {extra} bytes to a SAX read of a {partLength} byte part");
+#endif
+    }
+
+    private static long MeasureSaxRead(Stream stream, bool isEditable)
+    {
+        stream.Position = 0;
+
+        var rows = 0;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var document = SpreadsheetDocument.Open(stream, isEditable, new OpenSettings { AutoSave = false });
+
+        using (var reader = OpenXmlReader.Create(document.WorkbookPart!.WorksheetParts.Single()))
+        {
+            while (reader.Read())
+            {
+                if (reader.IsStartElement && reader.ElementType == typeof(Row))
+                {
+                    rows++;
+                }
+            }
+        }
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        document.Dispose();
+
+        Assert.Equal(Rows, rows);
+        return allocated;
+    }
 #endif
 
     [Fact]
