@@ -99,18 +99,22 @@ public static class FlatOpcExtensions
             !altChunkPartUris.Contains(part.Uri))
         {
             using var stream = part.OpenRead();
-            using var streamReader = new StreamReader(stream);
-            using var xmlReader = XmlReader.Create(streamReader, settings);
 
-            // Some content, such as SVG, may have a preamble and doctype. Office does not include this, so we
-            // load the content as a document and then just extract the root node.
-            var doc = XDocument.Load(xmlReader);
+            if (stream.Length > 0)
+            {
+                using var streamReader = new StreamReader(stream);
+                using var xmlReader = XmlReader.Create(streamReader, settings);
 
-            return new XElement(
-                Pkg + "part",
-                new XAttribute(Pkg + "name", part.Uri),
-                new XAttribute(Pkg + "contentType", part.ContentType),
-                new XElement(Pkg + "xmlData", doc.Root));
+                // Some content, such as SVG, may have a preamble and doctype. Office does not include this, so we
+                // load the content as a document and then just extract the root node.
+                var doc = XDocument.Load(xmlReader);
+
+                return new XElement(
+                    Pkg + "part",
+                    new XAttribute(Pkg + "name", part.Uri),
+                    new XAttribute(Pkg + "contentType", part.ContentType),
+                    new XElement(Pkg + "xmlData", doc.Root));
+            }
         }
 
         return GetBinaryPartContentsAsXml(part);

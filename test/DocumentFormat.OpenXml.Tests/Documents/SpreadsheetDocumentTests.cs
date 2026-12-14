@@ -7,6 +7,7 @@ using System.IO;
 using System.IO.Packaging;
 using System.Linq;
 using System.Xml.Linq;
+using Xunit;
 
 namespace DocumentFormat.OpenXml.Tests
 {
@@ -51,5 +52,32 @@ namespace DocumentFormat.OpenXml.Tests
         protected override SpreadsheetDocument Open(Package package) => SpreadsheetDocument.Open(package);
 
         protected override SpreadsheetDocument Open(string path, bool isEditable) => SpreadsheetDocument.Open(path, isEditable);
+
+        [Fact]
+        public void CanRoundTripEmptyXmlPartThroughFlatOpc()
+        {
+            string flatOpc;
+
+            using (var document = SpreadsheetDocument.Create(new MemoryStream(), SpreadsheetDocumentType.Workbook))
+            {
+                var workbookPart = document.AddWorkbookPart();
+                workbookPart.Workbook = new Workbook(new Sheets());
+                workbookPart.AddNewPart<SharedStringTablePart>();
+
+                flatOpc = document.ToFlatOpcString();
+            }
+
+            using (var result = SpreadsheetDocument.FromFlatOpcString(flatOpc))
+            {
+                var part = result.WorkbookPart.SharedStringTablePart;
+
+                Assert.NotNull(part);
+
+                using (var stream = part.GetStream(FileMode.Open, FileAccess.Read))
+                {
+                    Assert.Equal(0, stream.Length);
+                }
+            }
+        }
     }
 }
