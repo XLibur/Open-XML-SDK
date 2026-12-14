@@ -2,10 +2,12 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using DocumentFormat.OpenXml.Features;
+using DocumentFormat.OpenXml.Spreadsheet;
 using NSubstitute;
 using System;
 using System.IO;
 using System.Text;
+using System.Xml;
 using Xunit;
 
 namespace DocumentFormat.OpenXml.Packaging.Tests;
@@ -95,5 +97,22 @@ public class OpenXmlPartReaderTests
                 }
             }
         }
+    }
+
+    [Fact]
+    public void ReleasesPartStreamWhenReaderFailsToStart()
+    {
+        using var stream = new MemoryStream();
+        var document = SpreadsheetDocument.Create(stream, SpreadsheetDocumentType.Workbook);
+        var workbookPart = document.AddWorkbookPart();
+        workbookPart.Workbook = new Workbook(new Sheets());
+
+        Assert.Throws<XmlException>(() => OpenXmlReader.Create(workbookPart));
+
+        workbookPart.Workbook.Save();
+        Assert.Null(Record.Exception(document.Dispose));
+
+        using var reopened = SpreadsheetDocument.Open(stream, isEditable: false);
+        Assert.NotNull(reopened.WorkbookPart?.Workbook?.Sheets);
     }
 }

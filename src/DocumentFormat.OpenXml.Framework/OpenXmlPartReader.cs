@@ -49,7 +49,7 @@ namespace DocumentFormat.OpenXml
         /// <param name="openXmlPart">The <see cref="OpenXmlPart"/> to read.</param>
         /// <param name="options">Options on how to read the part.</param>
         public OpenXmlPartReader(OpenXmlPart openXmlPart, OpenXmlPartReaderOptions options)
-            : this(GetPartStream(openXmlPart), openXmlPart.Features, options.UpdateForPart(openXmlPart))
+            : this(GetPartStream(openXmlPart), openXmlPart.Features, options.UpdateForPart(openXmlPart), ownsStream: true)
         {
         }
 
@@ -91,6 +91,11 @@ namespace DocumentFormat.OpenXml
         /// <param name="features">A feature collection used to identify what parts and elements to create.</param>
         /// <param name="options">Options for how to read the <paramref name="partStream"/>.</param>
         public OpenXmlPartReader(Stream partStream, IFeatureCollection features, OpenXmlPartReaderOptions options)
+            : this(partStream, features, options, ownsStream: false)
+        {
+        }
+
+        private OpenXmlPartReader(Stream partStream, IFeatureCollection features, OpenXmlPartReaderOptions options, bool ownsStream)
             : base(options.ReadMiscellaneousNodes)
         {
             if (partStream is null)
@@ -100,7 +105,16 @@ namespace DocumentFormat.OpenXml
 
             _resolver = features.GetRequired<IOpenXmlNamespaceResolver>();
             _rootElements = features.GetRequired<IRootElementFeature>();
-            _xmlReader = CreateReader(partStream, options.CloseStream, options.MaxCharactersInPart, ignoreWhitespace: options.IgnoreWhitespace, out _standalone, out _encoding);
+
+            try
+            {
+                _xmlReader = CreateReader(partStream, options.CloseStream, options.MaxCharactersInPart, ignoreWhitespace: options.IgnoreWhitespace, out _standalone, out _encoding);
+            }
+            catch when (ownsStream)
+            {
+                partStream.Dispose();
+                throw;
+            }
         }
 
         /// <summary>

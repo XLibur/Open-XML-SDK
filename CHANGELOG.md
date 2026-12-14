@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+- Creating an `OpenXmlReader` for a part no longer leaves the part's stream open when the reader fails to start, for example with `XmlException` on an empty part. Before, a later save of that part in an editable package threw `IOException` ("Entries cannot be opened multiple times in Update mode"), which could hide the first exception (#11).
 - `ToFlatOpcString()` and `ToFlatOpcDocument()` no longer throw `XmlException` ("Root element is missing") for a package that has an empty part with an XML content type. The part is exported as empty `pkg:binaryData`, so `FromFlatOpcString` and `FromFlatOpcDocument` restore it as an empty part (#12).
 
 ### Breaking Changes
