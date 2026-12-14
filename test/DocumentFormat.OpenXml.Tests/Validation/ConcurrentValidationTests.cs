@@ -28,19 +28,9 @@ namespace DocumentFormat.OpenXml.Tests.Validation
                 using var barrier = new Barrier(Threads);
                 var results = new string[Threads][];
 
-                var validations = Enumerable.Range(0, Threads).Select(i => Task.Factory.StartNew(() =>
-                {
-                    using var stream = GetStream(TestDataStorage.V2FxTestFiles.ForTestCase.Bug539654_529755);
-                    using var package = SpreadsheetDocument.Open(stream, false);
-                    package.Features.Set<IElementMetadataFactoryFeature>(metadata);
-
-                    barrier.SignalAndWait();
-
-                    results[i] = new OpenXmlValidator(FileFormatVersions.Office2007)
-                        .Validate(package)
-                        .Select(e => $"{e.Id} {e.Path?.XPath} {e.Part?.Uri}")
-                        .ToArray();
-                }, TaskCreationOptions.LongRunning)).ToArray();
+                var validations = Enumerable.Range(0, Threads)
+                    .Select(i => Task.Factory.StartNew(() => results[i] = Validate(metadata, barrier), TaskCreationOptions.LongRunning))
+                    .ToArray();
 
                 await Task.WhenAll(validations);
 
@@ -50,6 +40,20 @@ namespace DocumentFormat.OpenXml.Tests.Validation
                     Assert.Equal(results[0], errors);
                 }
             }
+        }
+
+        private static string[] Validate(IElementMetadataFactoryFeature metadata, Barrier barrier)
+        {
+            using var stream = GetStream(TestDataStorage.V2FxTestFiles.ForTestCase.Bug539654_529755);
+            using var package = SpreadsheetDocument.Open(stream, false);
+            package.Features.Set(metadata);
+
+            barrier.SignalAndWait();
+
+            return new OpenXmlValidator(FileFormatVersions.Office2007)
+                .Validate(package)
+                .Select(e => $"{e.Id} {e.Path?.XPath} {e.Part?.Uri}")
+                .ToArray();
         }
     }
 }

@@ -191,10 +191,9 @@ namespace DocumentFormat.OpenXml.Tests
 
                 var errors = validator.Validate(package, TestContext.Current.CancellationToken).ToList();
 
-                Assert.True(
-                    errors.Count == expectedErrorCount,
-                    $"Expected {expectedErrorCount} errors, found {errors.Count}:{Environment.NewLine}"
-                        + string.Join(Environment.NewLine, errors.Select(e => $"{e.Id} | {e.Description} | {e.Path?.XPath} | {e.Part?.Uri}")));
+                var found = string.Join(Environment.NewLine, errors.Select(e => $"{e.Id} | {e.Description} | {e.Path?.XPath} | {e.Part?.Uri}"));
+
+                Assert.True(errors.Count == expectedErrorCount, $"Expected {expectedErrorCount} errors, found {errors.Count}:{Environment.NewLine}{found}");
             }
         }
 
