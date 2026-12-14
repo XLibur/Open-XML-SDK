@@ -189,9 +189,12 @@ namespace DocumentFormat.OpenXml.Tests
                     MaxNumberOfErrors = maxErrorCount,
                 };
 
-                var errors = validator.Validate(package, TestContext.Current.CancellationToken);
+                var errors = validator.Validate(package, TestContext.Current.CancellationToken).ToList();
 
-                Assert.Equal(expectedErrorCount, errors.Count());
+                Assert.True(
+                    errors.Count == expectedErrorCount,
+                    $"Expected {expectedErrorCount} errors, found {errors.Count}:{Environment.NewLine}"
+                        + string.Join(Environment.NewLine, errors.Select(e => $"{e.Id} | {e.Description} | {e.Path?.XPath} | {e.Part?.Uri}")));
             }
         }
 
