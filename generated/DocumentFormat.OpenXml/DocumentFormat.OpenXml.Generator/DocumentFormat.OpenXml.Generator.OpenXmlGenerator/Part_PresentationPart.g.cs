@@ -32,9 +32,9 @@ namespace DocumentFormat.OpenXml.Packaging
         }
 
         /// <summary>
-        /// Gets the authorsPart of the PresentationPart
+        /// Gets the AuthorsPart of the PresentationPart
         /// </summary>
-        public PowerPointAuthorsPart? authorsPart => GetSubPartOfType<PowerPointAuthorsPart>();
+        public PowerPointAuthorsPart? AuthorsPart => GetSubPartOfType<PowerPointAuthorsPart>();
 
         /// <summary>
         /// Gets the CommentAuthorsPart of the PresentationPart
@@ -42,9 +42,9 @@ namespace DocumentFormat.OpenXml.Packaging
         public CommentAuthorsPart? CommentAuthorsPart => GetSubPartOfType<CommentAuthorsPart>();
 
         /// <summary>
-        /// Gets the commentParts of the PresentationPart
+        /// Gets the CommentParts of the PresentationPart
         /// </summary>
-        public IEnumerable<PowerPointCommentPart> commentParts => GetPartsOfType<PowerPointCommentPart>();
+        public IEnumerable<PowerPointCommentPart> CommentParts => GetPartsOfType<PowerPointCommentPart>();
 
         /// <summary>
         /// Gets the CustomXmlParts of the PresentationPart

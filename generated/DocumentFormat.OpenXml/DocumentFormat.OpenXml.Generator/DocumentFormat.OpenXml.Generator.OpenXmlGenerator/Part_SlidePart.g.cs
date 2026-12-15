@@ -43,9 +43,9 @@ namespace DocumentFormat.OpenXml.Packaging
         public IEnumerable<ChartPart> ChartParts => GetPartsOfType<ChartPart>();
 
         /// <summary>
-        /// Gets the commentParts of the SlidePart
+        /// Gets the CommentParts of the SlidePart
         /// </summary>
-        public IEnumerable<PowerPointCommentPart> commentParts => GetPartsOfType<PowerPointCommentPart>();
+        public IEnumerable<PowerPointCommentPart> CommentParts => GetPartsOfType<PowerPointCommentPart>();
 
         /// <inheritdoc/>
         public sealed override string ContentType => ContentTypeConstant;

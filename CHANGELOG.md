@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Breaking Changes
 
+- `SlidePart.commentParts`, `PresentationPart.commentParts` and `PresentationPart.authorsPart` are renamed to `CommentParts` and `AuthorsPart`, so they follow the PascalCase naming of every other part property. Code that uses the old names must change to the new ones. The old names are not kept as aliases, because two public members whose names differ only by case are not CLS-compliant (dotnet/Open-XML-SDK#1958).
 - The packages and their assemblies are renamed to `XLibur.DocumentFormat.OpenXml`, `XLibur.DocumentFormat.OpenXml.Framework`, `XLibur.DocumentFormat.OpenXml.Linq` and `XLibur.DocumentFormat.OpenXml.Features`. Namespaces are unchanged, so code compiles as before after the package references are changed. Libraries compiled against Microsoft's `DocumentFormat.OpenXml*` assemblies must be rebuilt to use these ones.
 - An application can now reference both these packages and Microsoft's `DocumentFormat.OpenXml*`, for example through two libraries that each depend on one of them. Each library loads the assembly it was built against. A single project that uses types from both directly gets ambiguous type errors (CS0433); give one of the package references an `Aliases` value and use `extern alias` to tell them apart. Objects from one cannot be passed to code built against the other.
 - The assemblies are no longer strong-named.
