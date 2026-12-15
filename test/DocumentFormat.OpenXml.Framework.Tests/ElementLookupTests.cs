@@ -67,6 +67,38 @@ namespace DocumentFormat.OpenXml.Framework.Tests
         }
 
         [Fact]
+        public void ChildrenCreateEveryKnownChildByName()
+        {
+            var checkedCount = 0;
+
+            foreach (var type in GetBuiltInTypes())
+            {
+                if (type.GetConstructor(Type.EmptyTypes) is null)
+                {
+                    continue;
+                }
+
+                var children = ((OpenXmlElement)Activator.CreateInstance(type)!).Metadata.Children;
+
+                foreach (var child in children.Elements)
+                {
+                    var created = children.Create(Copy(child.Type.Name));
+
+                    Assert.NotNull(created);
+                    Assert.Equal(child.Type.Name, created.QName);
+                    checkedCount++;
+                }
+
+                Assert.Null(children.Create(new OpenXmlQualifiedName("urn:not-a-namespace", "notAnElement")));
+            }
+
+            Assert.True(checkedCount > 1000, $"Only {checkedCount} children were checked");
+
+            static OpenXmlQualifiedName Copy(OpenXmlQualifiedName qname)
+                => new(new OpenXmlNamespace(new string(qname.Namespace.Uri.ToCharArray())), new string(qname.Name.ToCharArray()));
+        }
+
+        [Fact]
         public void DumpBuiltInOpenXmlElements()
         {
             // This should align with the text in ElementChildren.json
@@ -85,14 +117,15 @@ namespace DocumentFormat.OpenXml.Framework.Tests
             typeof(OpenXmlUnknownElement),
         };
 
-        private static IEnumerable<LookupData> GetBuiltIn()
+        private static IEnumerable<LookupData> GetBuiltIn() => GetBuiltInTypes().Select(type => new LookupData(type));
+
+        private static IEnumerable<Type> GetBuiltInTypes()
         {
             return typeof(SpreadsheetDocument).GetTypeInfo().Assembly.GetTypes()
                 .Where(t => !t.GetTypeInfo().IsAbstract && typeof(OpenXmlElement).GetTypeInfo().IsAssignableFrom(t))
                 .Concat(TypesFromFramework)
                 .Distinct()
-                .OrderBy(type => type.FullName, StringComparer.Ordinal)
-                .Select(type => new LookupData(type));
+                .OrderBy(type => type.FullName, StringComparer.Ordinal);
         }
 
         private sealed class CompositeRootElementFeature : IRootElementFeature

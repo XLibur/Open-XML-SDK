@@ -32,21 +32,33 @@ namespace DocumentFormat.OpenXml.Framework.Metadata
 
         public OpenXmlElement? Create(in OpenXmlQualifiedName qname)
         {
-            if (_data.Length == 0)
-            {
-                return null;
-            }
-
             // This is on a hot-path and using a dictionary adds substantial time to the lookup. Most child lists are small, so using a sorted
-            // list to store them with a binary search improves overall performance.
-            var idx = Array.BinarySearch(_data, new ElementFactory(new(qname, default), null!), ElementChildNameComparer.Instance);
+            // list to store them with a binary search improves overall performance. The search is written out so that it compares against
+            // qname directly rather than allocating an ElementFactory to hand to Array.BinarySearch.
+            var lo = 0;
+            var hi = _data.Length - 1;
 
-            if (idx < 0)
+            while (lo <= hi)
             {
-                return null;
+                var mid = lo + ((hi - lo) >> 1);
+                var cmp = _data[mid].Type.Name.CompareTo(qname);
+
+                if (cmp == 0)
+                {
+                    return _data[mid].Create();
+                }
+
+                if (cmp < 0)
+                {
+                    lo = mid + 1;
+                }
+                else
+                {
+                    hi = mid - 1;
+                }
             }
 
-            return _data[idx].Create();
+            return null;
         }
 
         private class ElementChildNameComparer : IComparer<ElementFactory>
