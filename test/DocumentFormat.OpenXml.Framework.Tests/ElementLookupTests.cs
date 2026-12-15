@@ -82,9 +82,7 @@ namespace DocumentFormat.OpenXml.Framework.Tests
 
                 foreach (var child in children.Elements)
                 {
-                    var qname = Copy(child.Type.Name);
-
-                    var created = children.Create(qname);
+                    var created = children.Create(Copy(child.Type.Name));
 
                     Assert.NotNull(created);
                     Assert.Equal(child.Type.Name, created.QName);
