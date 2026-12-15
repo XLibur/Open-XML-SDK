@@ -84,12 +84,12 @@
     },
     {
       "MaxOccursGreatThanOne": true,
-      "ApiName": "commentParts",
+      "ApiName": "CommentParts",
       "Name": "PowerPointCommentPart",
       "HasFixedContent": true
     },
     {
-      "ApiName": "authorsPart",
+      "ApiName": "AuthorsPart",
       "Name": "PowerPointAuthorsPart",
       "HasFixedContent": true
     }

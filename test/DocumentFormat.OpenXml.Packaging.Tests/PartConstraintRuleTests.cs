@@ -36,6 +36,35 @@ namespace DocumentFormat.OpenXml.Tests
         }
 
         [Fact]
+        public void PartPropertiesArePascalCase()
+        {
+            var lowercase = typeof(SpreadsheetDocument).Assembly
+                .GetTypes()
+                .Where(t => t.IsPublic && typeof(OpenXmlPart).IsAssignableFrom(t))
+                .SelectMany(t => t.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+                .Where(p => char.IsLower(p.Name[0]))
+                .Select(p => $"{p.DeclaringType!.Name}.{p.Name}");
+
+            Assert.Empty(lowercase);
+        }
+
+        [Fact]
+        public void PowerPointCommentAndAuthorsPartsAreReachable()
+        {
+            using var document = PresentationDocument.Create(new MemoryStream(), PresentationDocumentType.Presentation);
+            var presentationPart = document.AddPresentationPart();
+            var slidePart = presentationPart.AddNewPart<SlidePart>();
+
+            var slideComments = slidePart.AddNewPart<PowerPointCommentPart>();
+            var presentationComments = presentationPart.AddNewPart<PowerPointCommentPart>();
+            var authors = presentationPart.AddNewPart<PowerPointAuthorsPart>();
+
+            Assert.Same(slideComments, Assert.Single(slidePart.CommentParts));
+            Assert.Same(presentationComments, Assert.Single(presentationPart.CommentParts));
+            Assert.Same(authors, presentationPart.AuthorsPart);
+        }
+
+        [Fact]
         public void AllExpectedParts()
         {
             var fromFramework = new[] { typeof(ExtendedPart), typeof(OpenXmlPart) };
