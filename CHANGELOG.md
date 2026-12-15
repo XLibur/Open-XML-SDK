@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [3.5.100] - 2026-12-15
+
 ### Added
 
 - Added `IOpenXmlNamespacePrefixFeature` so the namespace prefixes used when saving a DOM tree can be overridden per package. Registering `OpenXmlNamespacePrefix.DefaultFor(...)` writes a namespace as the default (unprefixed) namespace, matching what Office produces, instead of the built-in prefix such as `x:` for SpreadsheetML. Saved output and `OpenXmlElement.Prefix` are both unchanged when no feature is registered. The feature applies to every way of writing a part: saving a root element (parsed or supplied as raw XML), the LINQ to XML save, and `OpenXmlPartWriter`.
