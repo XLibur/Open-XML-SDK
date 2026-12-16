@@ -547,34 +547,81 @@ namespace DocumentFormat.OpenXml
         /// <remarks>The returned list is a non-live copy.</remarks>
         public IList<OpenXmlAttribute> GetAttributes()
         {
-            if (HasAttributes)
-            {
-                var resolver = NamespaceResolver;
-                var attributes = new List<OpenXmlAttribute>(ParsedState.Attributes.Length);
-
-                foreach (var attribute in ParsedState.Attributes)
-                {
-                    if (attribute.HasValue)
-                    {
-                        var qname = attribute.Property.QName;
-                        var prefix = resolver.LookupPrefix(qname.Namespace.Uri) ?? string.Empty;
-                        attributes.Add(new OpenXmlAttribute(qname, prefix, attribute.InnerText));
-                    }
-                }
-
-                attributes.AddRange(ExtendedAttributes);
-
-                if (MCAttributes is not null)
-                {
-                    AddMCAttributes(attributes);
-                }
-
-                return attributes;
-            }
-            else
+            if (!HasAttributes)
             {
                 return Cached.Array<OpenXmlAttribute>();
             }
+
+            var sink = new ListAttributeSink(new List<OpenXmlAttribute>(ParsedState.Attributes.Length));
+
+            VisitAttributes(ref sink);
+
+            return sink.Attributes;
+        }
+
+        /// <summary>
+        /// Writes the attributes that <see cref="GetAttributes"/> returns, in the same order and with the same prefixes,
+        /// without collecting them into a list first.
+        /// </summary>
+        internal void WriteAttributes(XmlWriter writer)
+        {
+            if (!HasAttributes)
+            {
+                return;
+            }
+
+            var sink = new XmlWriterAttributeSink(writer);
+
+            VisitAttributes(ref sink);
+        }
+
+        private void VisitAttributes<TSink>(ref TSink sink)
+            where TSink : struct, IAttributeSink
+        {
+            MakeSureParsed();
+
+            var resolver = NamespaceResolver;
+
+            foreach (var attribute in ParsedState.Attributes)
+            {
+                if (attribute.HasValue)
+                {
+                    var qname = attribute.Property.QName;
+                    var prefix = resolver.LookupPrefix(qname.Namespace.Uri) ?? string.Empty;
+                    sink.Add(new OpenXmlAttribute(qname, prefix, attribute.InnerText));
+                }
+            }
+
+            if (ExtendedAttributesField is { } extendedAttributes)
+            {
+                foreach (var attribute in extendedAttributes)
+                {
+                    sink.Add(attribute);
+                }
+            }
+
+            if (MCAttributes is not null)
+            {
+                VisitMCAttributes(ref sink);
+            }
+        }
+
+        private interface IAttributeSink
+        {
+            void Add(in OpenXmlAttribute attribute);
+        }
+
+        private readonly struct ListAttributeSink(List<OpenXmlAttribute> attributes) : IAttributeSink
+        {
+            public List<OpenXmlAttribute> Attributes => attributes;
+
+            public void Add(in OpenXmlAttribute attribute) => attributes.Add(attribute);
+        }
+
+        private readonly struct XmlWriterAttributeSink(XmlWriter writer) : IAttributeSink
+        {
+            public void Add(in OpenXmlAttribute attribute)
+                => writer.WriteAttributeString(attribute.Prefix, attribute.LocalName, attribute.NamespaceUri, attribute.Value);
         }
 
         /// <summary>
@@ -2418,11 +2465,8 @@ namespace DocumentFormat.OpenXml
             return false;
         }
 
-        /// <summary>
-        /// Adds the MC attributes to the "attributes" collection.
-        /// </summary>
-        /// <param name="attributes"></param>
-        private void AddMCAttributes(List<OpenXmlAttribute> attributes)
+        private void VisitMCAttributes<TSink>(ref TSink sink)
+            where TSink : struct, IAttributeSink
         {
             var mcPrefix = LookupPrefix(AlternateContent.MarkupCompatibilityNamespace);
 
@@ -2438,27 +2482,27 @@ namespace DocumentFormat.OpenXml
 
             if (MCAttributes.Ignorable is not null)
             {
-                attributes.Add(new OpenXmlAttribute(mcPrefix, "Ignorable", AlternateContent.MarkupCompatibilityNamespace, MCAttributes.Ignorable));
+                sink.Add(new OpenXmlAttribute(mcPrefix, "Ignorable", AlternateContent.MarkupCompatibilityNamespace, MCAttributes.Ignorable));
             }
 
             if (MCAttributes.ProcessContent is not null)
             {
-                attributes.Add(new OpenXmlAttribute(mcPrefix, "ProcessContent", AlternateContent.MarkupCompatibilityNamespace, MCAttributes.ProcessContent));
+                sink.Add(new OpenXmlAttribute(mcPrefix, "ProcessContent", AlternateContent.MarkupCompatibilityNamespace, MCAttributes.ProcessContent));
             }
 
             if (MCAttributes.PreserveElements is not null)
             {
-                attributes.Add(new OpenXmlAttribute(mcPrefix, "PreserveElements", AlternateContent.MarkupCompatibilityNamespace, MCAttributes.PreserveElements));
+                sink.Add(new OpenXmlAttribute(mcPrefix, "PreserveElements", AlternateContent.MarkupCompatibilityNamespace, MCAttributes.PreserveElements));
             }
 
             if (MCAttributes.PreserveAttributes is not null)
             {
-                attributes.Add(new OpenXmlAttribute(mcPrefix, "PreserveAttributes", AlternateContent.MarkupCompatibilityNamespace, MCAttributes.PreserveAttributes));
+                sink.Add(new OpenXmlAttribute(mcPrefix, "PreserveAttributes", AlternateContent.MarkupCompatibilityNamespace, MCAttributes.PreserveAttributes));
             }
 
             if (MCAttributes.MustUnderstand is not null)
             {
-                attributes.Add(new OpenXmlAttribute(mcPrefix, "MustUnderstand", AlternateContent.MarkupCompatibilityNamespace, MCAttributes.MustUnderstand));
+                sink.Add(new OpenXmlAttribute(mcPrefix, "MustUnderstand", AlternateContent.MarkupCompatibilityNamespace, MCAttributes.MustUnderstand));
             }
         }
 
