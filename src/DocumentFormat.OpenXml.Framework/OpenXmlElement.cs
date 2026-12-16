@@ -1004,7 +1004,14 @@ namespace DocumentFormat.OpenXml
         /// Enumerates only the current element's children that have the specified type.
         /// </summary>
         /// <typeparam name="T">The element type.</typeparam>
-        /// <returns></returns>
+        /// <returns>The children of type <typeparamref name="T"/>, in document order.</returns>
+        /// <remarks>
+        /// LINQ methods such as <c>ElementAt</c>, <c>Count()</c> and <c>Last()</c> on this sequence walk the children from the
+        /// start on every call. To read a child by index, use <see cref="ElementAt(int)"/> or the indexer of
+        /// <see cref="ChildElements"/>. Repeated reads by index are O(1) until the children change. When every child has type
+        /// <typeparamref name="T"/>, as in a <c>SharedStringTable</c>, <c>ChildElements[i]</c> returns the same element as
+        /// <c>Elements&lt;T&gt;().ElementAt(i)</c>.
+        /// </remarks>
         public IEnumerable<T> Elements<T>()
             where T : OpenXmlElement
             => ChildElements.OfType<T>();
@@ -1012,7 +1019,13 @@ namespace DocumentFormat.OpenXml
         /// <summary>
         /// Enumerates all of the current element's children.
         /// </summary>
-        /// <returns></returns>
+        /// <returns>The children, in document order.</returns>
+        /// <remarks>
+        /// LINQ methods such as <c>ElementAt</c>, <c>Count()</c> and <c>Last()</c> on this sequence walk the children from the
+        /// start on every call, because the sequence is typed as <see cref="IEnumerable{T}"/>. To read a child by index, use
+        /// <see cref="ElementAt(int)"/> or the indexer of <see cref="ChildElements"/>. Repeated reads by index are O(1) until the
+        /// children change.
+        /// </remarks>
         public IEnumerable<OpenXmlElement> Elements() => ChildElements;
 
         /// <summary>
