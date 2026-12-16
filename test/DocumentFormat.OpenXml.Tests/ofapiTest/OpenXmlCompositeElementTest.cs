@@ -355,6 +355,46 @@ namespace DocumentFormat.OpenXml.Tests
             });
         }
 
+        [Fact]
+        public void ElementAtMatchesLinqForEveryIndex()
+        {
+            var body = new Body(Paragraphs("a", "b", "c"));
+            var leaf = new Text("t");
+
+            AssertElementAtMatchesLinq(body);
+            AssertElementAtMatchesLinq(leaf);
+
+            body.AppendChild(Paragraph("d"));
+            body.RemoveChild(body.ElementAt(0));
+            AssertElementAtMatchesLinq(body);
+            Assert.Equal("d", body.ElementAt(2).InnerText);
+            Assert.Equal("d", body.ChildElements.ElementAt(2).InnerText);
+        }
+
+        private static void AssertElementAtMatchesLinq(OpenXmlElement parent)
+        {
+            var count = System.Linq.Enumerable.Count(parent);
+
+            for (var i = -1; i <= count; i++)
+            {
+                var expected = System.Linq.Enumerable.ElementAtOrDefault(parent, i);
+
+                Assert.Same(expected, parent.ElementAtOrDefault(i));
+                Assert.Same(expected, parent.ChildElements.ElementAtOrDefault(i));
+
+                if (expected is null)
+                {
+                    Assert.Throws<System.ArgumentOutOfRangeException>(() => parent.ElementAt(i));
+                    Assert.Throws<System.ArgumentOutOfRangeException>(() => parent.ChildElements.ElementAt(i));
+                }
+                else
+                {
+                    Assert.Same(expected, parent.ElementAt(i));
+                    Assert.Same(expected, parent.ChildElements.ElementAt(i));
+                }
+            }
+        }
+
         private static Paragraph Paragraph(string text) => new(new Run(new Text(text)));
 
         private static OpenXmlElement[] Paragraphs(params string[] texts)

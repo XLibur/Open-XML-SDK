@@ -969,6 +969,25 @@ namespace DocumentFormat.OpenXml
         public IEnumerable<OpenXmlElement> Elements() => ChildElements;
 
         /// <summary>
+        /// Gets the child element at the specified index. A call such as <c>sharedStringTable.ElementAt(i)</c> binds to this
+        /// method instead of <see cref="Enumerable.ElementAt{TSource}(IEnumerable{TSource}, int)"/>, which walks the children
+        /// from the start on every call. Repeated reads by index are O(1) until the children change.
+        /// </summary>
+        /// <param name="index">The zero-based index of the child.</param>
+        /// <returns>The child at <paramref name="index"/>.</returns>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is negative or not less than the number of children.</exception>
+        public OpenXmlElement ElementAt(int index) => ChildElements[index];
+
+        /// <summary>
+        /// Gets the child element at the specified index, or <c>null</c> when the index is out of range. A call such as
+        /// <c>element.ElementAtOrDefault(i)</c> binds to this method instead of the LINQ method, which walks the children
+        /// from the start on every call.
+        /// </summary>
+        /// <param name="index">The zero-based index of the child.</param>
+        /// <returns>The child at <paramref name="index"/>, or <c>null</c>.</returns>
+        public OpenXmlElement? ElementAtOrDefault(int index) => ChildElements.ElementAtOrDefault(index);
+
+        /// <summary>
         /// Enumerate all of the current element's descendants of type T.
         /// </summary>
         /// <typeparam name="T">The element type.</typeparam>

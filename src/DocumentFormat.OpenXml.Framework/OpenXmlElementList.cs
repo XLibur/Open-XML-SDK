@@ -33,15 +33,34 @@ public readonly record struct OpenXmlElementList :
     /// </summary>
     /// <param name="index">Index to retrieve the element.</param>
     /// <returns>The element if found.</returns>
-    public OpenXmlElement this[int index]
-    {
-        get
-        {
-            if (_container is OpenXmlCompositeElement composite)
-            {
-                return composite.GetChildAt(index);
-            }
+    public OpenXmlElement this[int index] => ElementAtOrDefault(index) ?? throw new ArgumentOutOfRangeException(nameof(index));
 
+    /// <summary>
+    /// Gets the child at the specified index. A call such as <c>list.ElementAt(i)</c> binds to this method instead of
+    /// <see cref="System.Linq.Enumerable.ElementAt{TSource}(IEnumerable{TSource}, int)"/>, which walks the children
+    /// from the start on every call.
+    /// </summary>
+    /// <param name="index">The zero-based index of the child.</param>
+    /// <returns>The child at <paramref name="index"/>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is negative or not less than <see cref="Count"/>.</exception>
+    public OpenXmlElement ElementAt(int index) => this[index];
+
+    /// <summary>
+    /// Gets the child at the specified index, or <c>null</c> when the index is out of range. A call such as
+    /// <c>list.ElementAtOrDefault(i)</c> binds to this method instead of the LINQ method, which walks the children
+    /// from the start on every call.
+    /// </summary>
+    /// <param name="index">The zero-based index of the child.</param>
+    /// <returns>The child at <paramref name="index"/>, or <c>null</c>.</returns>
+    public OpenXmlElement? ElementAtOrDefault(int index)
+    {
+        if (_container is OpenXmlCompositeElement composite)
+        {
+            return composite.GetChildAtOrDefault(index);
+        }
+
+        if (index >= 0)
+        {
             foreach (var item in this)
             {
                 if (index == 0)
@@ -51,9 +70,9 @@ public readonly record struct OpenXmlElementList :
 
                 index--;
             }
-
-            throw new ArgumentOutOfRangeException(nameof(index));
         }
+
+        return null;
     }
 
     /// <summary>

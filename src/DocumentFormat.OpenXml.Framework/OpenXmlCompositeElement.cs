@@ -849,16 +849,11 @@ namespace DocumentFormat.OpenXml
         /// Gets the child at an index from an array of the children, which is kept until the children change, so that
         /// reading many children by index does not walk the list for each one.
         /// </summary>
-        internal OpenXmlElement GetChildAt(int index)
+        internal OpenXmlElement? GetChildAtOrDefault(int index)
         {
             var children = ChildIndex ??= CreateChildIndex();
 
-            if ((uint)index >= (uint)children.Length)
-            {
-                throw new ArgumentOutOfRangeException(nameof(index));
-            }
-
-            return children[index];
+            return (uint)index < (uint)children.Length ? children[index] : null;
         }
 
         internal int CountChildren()

@@ -10,3 +10,7 @@ static DocumentFormat.OpenXml.Features.OpenXmlNamespacePrefix.DefaultFor(params 
 DocumentFormat.OpenXml.OpenXmlPartWriterSettings.NamespacePrefixes.get -> DocumentFormat.OpenXml.Features.IOpenXmlNamespacePrefixFeature?
 DocumentFormat.OpenXml.OpenXmlPartWriterSettings.NamespacePrefixes.set -> void
 static DocumentFormat.OpenXml.Features.NamespacePrefixFeatureExtensions.RewriteNamespacePrefixes(this DocumentFormat.OpenXml.Packaging.OpenXmlPackage! package) -> void
+DocumentFormat.OpenXml.OpenXmlElement.ElementAt(int index) -> DocumentFormat.OpenXml.OpenXmlElement!
+DocumentFormat.OpenXml.OpenXmlElement.ElementAtOrDefault(int index) -> DocumentFormat.OpenXml.OpenXmlElement?
+DocumentFormat.OpenXml.OpenXmlElementList.ElementAt(int index) -> DocumentFormat.OpenXml.OpenXmlElement!
+DocumentFormat.OpenXml.OpenXmlElementList.ElementAtOrDefault(int index) -> DocumentFormat.OpenXml.OpenXmlElement?
