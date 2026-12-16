@@ -98,6 +98,10 @@ namespace DocumentFormat.OpenXml.Tests
         [InlineData(RandomNamespace, RandomNamespace, XmlNodeType.Element, false)]
         [InlineData(ExtendedNamespace1, ExtendedNamespace1Result, XmlNodeType.Attribute, false)]
         [InlineData(ExtendedNamespace1, ExtendedNamespace1, XmlNodeType.Element, false)]
+        [InlineData("A1", "A1", XmlNodeType.Attribute, true)]
+        [InlineData("A1", "A1", XmlNodeType.Attribute, false)]
+        [InlineData("", "", XmlNodeType.Attribute, true)]
+        [InlineData("", "", XmlNodeType.Attribute, false)]
         public void StrictTranslationAppliesToValue(string baseValue, string expectedValue, XmlNodeType nodeType, bool strictRelationshipFound)
         {
             using (var baseReader = Substitute.For<XmlReader>())

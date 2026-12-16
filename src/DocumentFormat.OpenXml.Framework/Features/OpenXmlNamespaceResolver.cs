@@ -2,13 +2,19 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using DocumentFormat.OpenXml.Framework;
+using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Xml;
 
 namespace DocumentFormat.OpenXml.Features;
 
 internal partial class OpenXmlNamespaceResolver : IOpenXmlNamespaceResolver
 {
+    // Every namespace that is translated starts with this, and most attribute values, which are translated as well, do not.
+    // Checking it first keeps values such as cell references out of the dictionary lookups.
+    private const string TranslatablePrefix = "http://";
+
     // The namespaces listed here are somewhat obsolete ones that we need to support. Before we try to get the index of a namespace,
     // we check if it's in this list to rename to the expected correct namespace.
     private readonly Dictionary<OpenXmlNamespace, OpenXmlNamespace> _extendedNamespaces;
@@ -152,6 +158,23 @@ internal partial class OpenXmlNamespaceResolver : IOpenXmlNamespaceResolver
             { "http://purl.oclc.org/ooxml/officeDocument/relationships/worksheet", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" },
             { "http://purl.oclc.org/ooxml/officeDocument/relationships/xmlMaps", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/xmlMaps" },
         };
+
+        Debug.Assert(AllStartWithTranslatablePrefix(_extendedNamespaces) && AllStartWithTranslatablePrefix(_strictTransitionalNamespaces));
+    }
+
+    private static bool MayBeTranslated(in OpenXmlNamespace ns) => ns.Uri.StartsWith(TranslatablePrefix, StringComparison.Ordinal);
+
+    private static bool AllStartWithTranslatablePrefix(Dictionary<OpenXmlNamespace, OpenXmlNamespace> namespaces)
+    {
+        foreach (var ns in namespaces.Keys)
+        {
+            if (!MayBeTranslated(ns))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private string NormalizeNamespace(in OpenXmlNamespace ns)
@@ -172,7 +195,15 @@ internal partial class OpenXmlNamespaceResolver : IOpenXmlNamespaceResolver
 
     /// <inheritdoc />
     public bool TryGetTransitionalNamespace(OpenXmlNamespace ns, out OpenXmlNamespace transitionalNamespace)
-        => _strictTransitionalNamespaces.TryGetValue(ns, out transitionalNamespace);
+    {
+        if (MayBeTranslated(ns))
+        {
+            return _strictTransitionalNamespaces.TryGetValue(ns, out transitionalNamespace);
+        }
+
+        transitionalNamespace = default;
+        return false;
+    }
 
     /// <inheritdoc />
     public bool TryGetTransitionalRelationship(OpenXmlNamespace ns, out OpenXmlNamespace transitionalRelationship)
@@ -180,7 +211,15 @@ internal partial class OpenXmlNamespaceResolver : IOpenXmlNamespaceResolver
 
     /// <inheritdoc />
     public bool TryGetExtendedNamespace(OpenXmlNamespace ns, out OpenXmlNamespace extNamespaceUri)
-        => _extendedNamespaces.TryGetValue(ns, out extNamespaceUri);
+    {
+        if (MayBeTranslated(ns))
+        {
+            return _extendedNamespaces.TryGetValue(ns, out extNamespaceUri);
+        }
+
+        extNamespaceUri = default;
+        return false;
+    }
 
     // Parsing asks for the version of every element's namespace, and nearly every element of a part shares one namespace
     // string instance from the reader's name table. The resolver is shared across threads, so the namespace and its version
