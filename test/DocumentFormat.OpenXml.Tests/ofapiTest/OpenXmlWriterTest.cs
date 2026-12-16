@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Microsoft. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using DocumentFormat.OpenXml.Features;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
 using System.Collections.Generic;
@@ -461,5 +462,63 @@ namespace DocumentFormat.OpenXml.Tests
             }
         }
 #endif
+
+        [Fact]
+        public void WriteStartElementWritesTheSameAttributesAsGetAttributes()
+        {
+            const string S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+
+            var prefixSettings = new IOpenXmlNamespacePrefixFeature[]
+            {
+                null,
+                OpenXmlNamespacePrefix.DefaultFor(S),
+                OpenXmlNamespacePrefix.Create(ns => ns == S ? "ss" : null),
+            };
+
+            foreach (var prefixes in prefixSettings)
+            {
+                foreach (var element in ElementsWithAttributes())
+                {
+                    var expected = WriteStart(prefixes, w => w.WriteStartElement(element, element.GetAttributes(), null));
+                    var actual = WriteStart(prefixes, w => w.WriteStartElement(element));
+
+                    Assert.Equal(expected, actual);
+                }
+            }
+
+            static IEnumerable<OpenXmlElement> ElementsWithAttributes()
+            {
+                yield return new Spreadsheet.SheetData();
+                yield return new Spreadsheet.Cell { CellReference = "A1", StyleIndex = 3U, DataType = Spreadsheet.CellValues.SharedString };
+                yield return new Spreadsheet.Row { RowIndex = 7U, Spans = new ListValue<StringValue> { InnerText = "1:10" } };
+                yield return new Hyperlink { Id = "rId1", History = true };
+                yield return new Text("<w:t xml:space=\"preserve\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"> a </w:t>");
+                yield return new Spreadsheet.Cell("<x:c r=\"B2\" custom:extra=\"v\" xmlns:custom=\"urn:custom\" xmlns:x=\"" + S + "\" />");
+
+                var extended = new Spreadsheet.Cell { CellReference = "C3" };
+                extended.SetAttribute(new OpenXmlAttribute("e", "extra", "urn:extended", "1"));
+                extended.SetAttribute(new OpenXmlAttribute(string.Empty, "plain", string.Empty, "2"));
+                yield return extended;
+
+                yield return new Paragraph
+                {
+                    ParagraphId = "1A2B3C4D",
+                    MCAttributes = new MarkupCompatibilityAttributes { Ignorable = "w14", ProcessContent = "w14:p", MustUnderstand = "w14" },
+                };
+            }
+
+            static string WriteStart(IOpenXmlNamespacePrefixFeature prefixes, System.Action<OpenXmlPartWriter> write)
+            {
+                using var stream = new MemoryStream();
+
+                using (var writer = new OpenXmlPartWriter(stream, new OpenXmlPartWriterSettings { NamespacePrefixes = prefixes }))
+                {
+                    write(writer);
+                    writer.WriteEndElement();
+                }
+
+                return System.Text.Encoding.UTF8.GetString(stream.ToArray());
+            }
+        }
     }
 }
