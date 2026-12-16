@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Added
+
+- Added `ElementAt(int)` and `ElementAtOrDefault(int)` to `OpenXmlElement` and `OpenXmlElementList`. Code such as `sharedStringTable.ElementAt(i)` and `element.ChildElements.ElementAt(i)` now binds to these methods when it is recompiled. They read the child from the cached child index, instead of LINQ walking the children from the start on every call. A lookup in a table of 100,000 shared strings takes about 4 ns instead of about 250 µs. `Elements().ElementAt(i)` still uses LINQ, because `Elements()` returns `IEnumerable<OpenXmlElement>`. Use `ChildElements[i]` there (#24).
+
 ## [3.5.100] - 2026-12-15
 
 ### Added
