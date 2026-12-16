@@ -565,6 +565,11 @@ namespace DocumentFormat.OpenXml
         /// </summary>
         internal void WriteAttributes(XmlWriter writer)
         {
+            if (!HasAttributes)
+            {
+                return;
+            }
+
             var sink = new XmlWriterAttributeSink(writer);
 
             VisitAttributes(ref sink);

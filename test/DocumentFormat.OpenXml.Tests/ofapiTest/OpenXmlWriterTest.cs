@@ -464,6 +464,33 @@ namespace DocumentFormat.OpenXml.Tests
 #endif
 
         [Fact]
+        public void WriteStartElementWritesTypedThenExtendedThenMCAttributes()
+        {
+            var cell = new Spreadsheet.Cell
+            {
+                CellReference = "A1",
+                StyleIndex = 3U,
+                DataType = Spreadsheet.CellValues.SharedString,
+                MCAttributes = new MarkupCompatibilityAttributes { Ignorable = "x14" },
+            };
+            cell.SetAttribute(new OpenXmlAttribute("e", "extra", "urn:extended", "1"));
+
+            using var stream = new MemoryStream();
+
+            using (var writer = new OpenXmlPartWriter(stream))
+            {
+                writer.WriteStartElement(cell);
+                writer.WriteEndElement();
+            }
+
+            var xml = System.Text.Encoding.UTF8.GetString(stream.ToArray());
+
+            Assert.Equal(
+                "<x:c r=\"A1\" s=\"3\" t=\"s\" e:extra=\"1\" mc:Ignorable=\"x14\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:e=\"urn:extended\" xmlns:x=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" />",
+                xml.Substring(xml.IndexOf("<x:c", System.StringComparison.Ordinal)));
+        }
+
+        [Fact]
         public void WriteStartElementWritesTheSameAttributesAsGetAttributes()
         {
             const string S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -499,6 +526,8 @@ namespace DocumentFormat.OpenXml.Tests
                 extended.SetAttribute(new OpenXmlAttribute("e", "extra", "urn:extended", "1"));
                 extended.SetAttribute(new OpenXmlAttribute(string.Empty, "plain", string.Empty, "2"));
                 yield return extended;
+
+                yield return new Paragraph { MCAttributes = new MarkupCompatibilityAttributes() };
 
                 yield return new Paragraph
                 {
