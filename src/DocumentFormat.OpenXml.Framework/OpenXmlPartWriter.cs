@@ -254,7 +254,7 @@ namespace DocumentFormat.OpenXml
             {
                 foreach (var item in namespaceDeclarations)
                 {
-                    _xmlWriter.WriteAttributeString(OpenXmlElementContext.XmlnsPrefix, item.Key, OpenXmlElementContext.XmlnsUri, item.Value);
+                    OpenXmlElement.WriteNamespaceDeclaration(_xmlWriter, item.Key, item.Value);
                 }
             }
 
@@ -295,7 +295,7 @@ namespace DocumentFormat.OpenXml
 
             ThrowIfObjectDisposed();
 
-            _xmlWriter.WriteStartElement(elementObject.Prefix, elementObject.LocalName, elementObject.NamespaceUri);
+            _xmlWriter.WriteStartElement(elementObject.ResolveWritePrefix(_xmlWriter), elementObject.LocalName, elementObject.NamespaceUri);
 
             elementObject.WriteAttributes(_xmlWriter);
 
@@ -344,13 +344,13 @@ namespace DocumentFormat.OpenXml
 
             ThrowIfObjectDisposed();
 
-            _xmlWriter.WriteStartElement(elementObject.Prefix, elementObject.LocalName, elementObject.NamespaceUri);
+            _xmlWriter.WriteStartElement(ResolveWritePrefix(elementObject, namespaceDeclarations), elementObject.LocalName, elementObject.NamespaceUri);
 
             if (namespaceDeclarations is not null)
             {
                 foreach (var item in namespaceDeclarations)
                 {
-                    _xmlWriter.WriteAttributeString(OpenXmlElementContext.XmlnsPrefix, item.Key, OpenXmlElementContext.XmlnsUri, item.Value);
+                    OpenXmlElement.WriteNamespaceDeclaration(_xmlWriter, item.Key, item.Value);
                 }
             }
 
@@ -371,6 +371,22 @@ namespace DocumentFormat.OpenXml
             {
                 _isLeafTextElementStart = false;
             }
+        }
+
+        private string ResolveWritePrefix(OpenXmlElement elementObject, IEnumerable<KeyValuePair<string, string>>? namespaceDeclarations)
+        {
+            if (namespaceDeclarations is not null)
+            {
+                foreach (var declaration in namespaceDeclarations)
+                {
+                    if (declaration.Key.Length == 0 && declaration.Value == elementObject.NamespaceUri)
+                    {
+                        return string.Empty;
+                    }
+                }
+            }
+
+            return elementObject.ResolveWritePrefix(_xmlWriter);
         }
 
         /// <summary>
@@ -487,7 +503,7 @@ namespace DocumentFormat.OpenXml
 
             ThrowIfObjectDisposed();
 
-            await _xmlWriter.WriteStartElementAsync(elementObject.Prefix, elementObject.LocalName, elementObject.NamespaceUri).ConfigureAwait(true);
+            await _xmlWriter.WriteStartElementAsync(elementObject.ResolveWritePrefix(_xmlWriter), elementObject.LocalName, elementObject.NamespaceUri).ConfigureAwait(true);
 
             if (elementObject.HasAttributes)
             {
@@ -543,13 +559,13 @@ namespace DocumentFormat.OpenXml
 
             ThrowIfObjectDisposed();
 
-            await _xmlWriter.WriteStartElementAsync(elementObject.Prefix, elementObject.LocalName, elementObject.NamespaceUri).ConfigureAwait(true);
+            await _xmlWriter.WriteStartElementAsync(ResolveWritePrefix(elementObject, namespaceDeclarations), elementObject.LocalName, elementObject.NamespaceUri).ConfigureAwait(true);
 
             if (namespaceDeclarations is not null)
             {
                 foreach (var item in namespaceDeclarations)
                 {
-                    await _xmlWriter.WriteAttributeStringAsync(OpenXmlElementContext.XmlnsPrefix, item.Key, OpenXmlElementContext.XmlnsUri, item.Value).ConfigureAwait(true);
+                    await OpenXmlElement.WriteNamespaceDeclarationAsync(_xmlWriter, item.Key, item.Value).ConfigureAwait(true);
                 }
             }
 

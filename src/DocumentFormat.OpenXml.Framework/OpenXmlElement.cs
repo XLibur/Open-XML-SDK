@@ -15,6 +15,9 @@ using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
+#if FEATURE_ASYNC_SAX_XML
+using System.Threading.Tasks;
+#endif
 using System.Xml;
 using System.Xml.Linq;
 
@@ -787,12 +790,12 @@ namespace DocumentFormat.OpenXml
         /// <summary>
         /// Adds a namespace declaration to the current node.
         /// </summary>
-        /// <param name="prefix">The prefix.</param>
+        /// <param name="prefix">The prefix. An empty prefix declares the default namespace (<c>xmlns="uri"</c>).</param>
         /// <param name="uri">The uri.</param>
         /// <exception cref="InvalidOperationException">Thrown if the prefix is already used in the current node.</exception>
         public void AddNamespaceDeclaration(string prefix, string uri)
         {
-            if (string.IsNullOrEmpty(prefix))
+            if (prefix is null)
             {
                 throw new ArgumentNullException(nameof(prefix));
             }
@@ -824,10 +827,10 @@ namespace DocumentFormat.OpenXml
         /// <summary>
         /// Removes the namespace declaration for the specified prefix. Removes nothing if there is no prefix.
         /// </summary>
-        /// <param name="prefix"></param>
+        /// <param name="prefix">The prefix. An empty prefix removes the default namespace declaration.</param>
         public void RemoveNamespaceDeclaration(string prefix)
         {
-            if (string.IsNullOrEmpty(prefix))
+            if (prefix is null)
             {
                 throw new ArgumentNullException(nameof(prefix));
             }
@@ -1195,6 +1198,14 @@ namespace DocumentFormat.OpenXml
                 return prefix!;
             }
 
+            var ownDefault = LookupNamespaceLocal(string.Empty);
+
+            // The declaration is written after the start tag, so the writer cannot know it yet.
+            if (ownDefault == NamespaceUri)
+            {
+                return string.Empty;
+            }
+
             prefix = xmlWriter.LookupPrefix(NamespaceUri);
 
             if (prefix is not null)
@@ -1204,9 +1215,7 @@ namespace DocumentFormat.OpenXml
                     return prefix;
                 }
 
-                var ownDefault = LookupNamespaceLocal(string.Empty);
-
-                if (ownDefault is null || ownDefault == NamespaceUri)
+                if (ownDefault is null)
                 {
                     return prefix;
                 }
@@ -1214,6 +1223,28 @@ namespace DocumentFormat.OpenXml
 
             return GetNamespaceResolver(xmlWriter).LookupPrefix(QName.Namespace.Uri) ?? string.Empty;
         }
+
+        /// <summary>
+        /// Writes a namespace declaration attribute, <c>xmlns:prefix="uri"</c> or, for an empty prefix, <c>xmlns="uri"</c>.
+        /// </summary>
+        internal static void WriteNamespaceDeclaration(XmlWriter xmlWriter, string prefix, string uri)
+        {
+            if (prefix.Length == 0)
+            {
+                xmlWriter.WriteAttributeString(string.Empty, OpenXmlElementContext.XmlnsPrefix, null, uri);
+            }
+            else
+            {
+                xmlWriter.WriteAttributeString(OpenXmlElementContext.XmlnsPrefix, prefix, OpenXmlElementContext.XmlnsUri, uri);
+            }
+        }
+
+#if FEATURE_ASYNC_SAX_XML
+        internal static Task WriteNamespaceDeclarationAsync(XmlWriter xmlWriter, string prefix, string uri)
+            => prefix.Length == 0
+                ? xmlWriter.WriteAttributeStringAsync(string.Empty, OpenXmlElementContext.XmlnsPrefix, null, uri)
+                : xmlWriter.WriteAttributeStringAsync(OpenXmlElementContext.XmlnsPrefix, prefix, OpenXmlElementContext.XmlnsUri, uri);
+#endif
 
         /// <summary>
         /// Writes the XML of an element that was never parsed. It is copied out as it is, unless a
@@ -1647,7 +1678,7 @@ namespace DocumentFormat.OpenXml
             {
                 foreach (var item in NamespaceDeclField)
                 {
-                    xmlWriter.WriteAttributeString(OpenXmlElementContext.XmlnsPrefix, item.Key, OpenXmlElementContext.XmlnsUri, item.Value);
+                    WriteNamespaceDeclaration(xmlWriter, item.Key, item.Value);
                 }
             }
 
@@ -2740,7 +2771,7 @@ namespace DocumentFormat.OpenXml
             {
                 for (var i = 0; i < NamespaceDeclField.Count; i++)
                 {
-                    if (NamespaceDeclField[i].Value == uri)
+                    if (NamespaceDeclField[i].Value == uri && NamespaceDeclField[i].Key.Length > 0)
                     {
                         return NamespaceDeclField[i].Key;
                     }
