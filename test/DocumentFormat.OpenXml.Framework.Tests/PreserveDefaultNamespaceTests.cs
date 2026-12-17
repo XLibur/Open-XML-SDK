@@ -5,10 +5,12 @@ using DocumentFormat.OpenXml.Office2010.Excel;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using Xunit;
 
 namespace DocumentFormat.OpenXml.Framework.Tests
@@ -17,7 +19,11 @@ namespace DocumentFormat.OpenXml.Framework.Tests
     {
         private const string S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
         private const string X14 = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
-        private const string Sheet = "<worksheet xmlns=\"" + S + "\"><sheetData/></worksheet>";
+        private const string Vendor = "urn:vendor";
+        private const string Xsi = "http://www.w3.org/2001/XMLSchema-instance";
+        private const string Reset = "<worksheet xmlns=\"" + S + "\" xmlns:v=\"" + Vendor + "\" xmlns:xsi=\"" + Xsi + "\"><sheetData/>"
+            + "<extLst><ext uri=\"{1}\"><v:item xmlns=\"\" xsi:type=\"Thing\"/><item xmlns=\"\"/></ext></extLst></worksheet>";
+        private const string Sheet ="<worksheet xmlns=\"" + S + "\"><sheetData/></worksheet>";
         private const string Slicer = "<slicerCacheDefinition xmlns=\"" + X14 + "\" xmlns:x=\"" + S + "\" name=\"Slicer_A\" sourceName=\"A\"><extLst><x:ext uri=\"{1}\"/></extLst></slicerCacheDefinition>";
 
         [Fact]
@@ -77,6 +83,58 @@ namespace DocumentFormat.OpenXml.Framework.Tests
                 "<slicerCacheDefinition xmlns=\"" + X14 + "\" xmlns:x=\"" + S + "\" name=\"Slicer_A\" sourceName=\"A\">"
                 + "<extLst><x:ext uri=\"{1}\" /></extLst></slicerCacheDefinition>",
                 saved.Saved);
+        }
+
+        [Fact]
+        public void WithTheFlagADefaultNamespaceResetSurvivesARoundTrip()
+        {
+            var saved = XElement.Parse(RoundTripWorksheet(Reset, preserve: true, edit: null));
+            var vendorItem = saved.Descendants(XName.Get("item", Vendor)).Single();
+            var plainItem = saved.Descendants(XName.Get("item")).Single();
+
+            Assert.Equal(XNamespace.None, vendorItem.GetDefaultNamespace());
+            Assert.Equal("Thing", (string?)vendorItem.Attribute(XName.Get("type", Xsi)));
+            Assert.Equal(XNamespace.None, plainItem.GetDefaultNamespace());
+            Assert.Equal(XNamespace.Get(S), saved.GetDefaultNamespace());
+        }
+
+        [Fact]
+        public void WithTheFlagAResetIsReportedAsAnEmptyDefaultDeclarationThatEndsTheLookup()
+        {
+            using var document = OpenWorksheetDocument(Reset, preserve: true, out var worksheetPart);
+
+            var worksheet = worksheetPart.Worksheet!;
+            var vendorItem = worksheet.Descendants<OpenXmlUnknownElement>().Single(e => e.LocalName == "item" && e.NamespaceUri == Vendor);
+            var clone = vendorItem.CloneNode(deep: true);
+
+            Assert.Contains(new KeyValuePair<string, string>(string.Empty, string.Empty), vendorItem.NamespaceDeclarations);
+            Assert.Contains(new KeyValuePair<string, string>(string.Empty, string.Empty), clone.NamespaceDeclarations);
+            Assert.Null(vendorItem.LookupNamespace(string.Empty));
+            Assert.Equal(S, worksheet.LookupNamespace(string.Empty));
+        }
+
+        [Fact]
+        public void WithTheFlagATypedElementThatResetsTheDefaultIsWrittenWithAPrefix()
+        {
+            var saved = RoundTripWorksheet(
+                "<s:worksheet xmlns:s=\"" + S + "\" xmlns=\"" + S + "\"><s:sheetData xmlns=\"\"/></s:worksheet>",
+                preserve: true,
+                edit: null);
+
+            var sheetData = XElement.Parse(saved).Elements().Single();
+
+            Assert.Equal(XName.Get("sheetData", S), sheetData.Name);
+            Assert.Equal(XNamespace.None, sheetData.GetDefaultNamespace());
+        }
+
+        [Fact]
+        public void WithoutTheFlagAResetIsDroppedAsBefore()
+        {
+            using var document = OpenWorksheetDocument(Reset, preserve: false, out var worksheetPart);
+
+            var vendorItem = worksheetPart.Worksheet!.Descendants<OpenXmlUnknownElement>().Single(e => e.LocalName == "item" && e.NamespaceUri == Vendor);
+
+            Assert.Empty(vendorItem.NamespaceDeclarations);
         }
 
         [Fact]

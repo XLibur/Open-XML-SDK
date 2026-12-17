@@ -11,6 +11,9 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+#if FEATURE_ASYNC_SAX_XML
+using System.Threading.Tasks;
+#endif
 using System.Xml;
 using System.Xml.Linq;
 using Xunit;
@@ -21,6 +24,8 @@ namespace DocumentFormat.OpenXml.Framework.Tests
     {
         private const string S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
         private const string W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        private const string Vendor = "urn:vendor";
+        private const string Xsi = "http://www.w3.org/2001/XMLSchema-instance";
 
         [Fact]
         public void ARootWithNoDeclarationsIsWrittenWithTheBuiltInPrefix()
@@ -73,6 +78,110 @@ namespace DocumentFormat.OpenXml.Framework.Tests
 
             Assert.Equal("<worksheet xmlns=\"" + S + "\"><sheetData /></worksheet>", xml);
         }
+
+        [Fact]
+        public void ThePartWriterKeepsThePrefixAnUnparsedElementDeclares()
+        {
+            var xml = Strip(WriteThroughPartWriter(writer =>
+            {
+                writer.WriteStartElement(new Paragraph("<z:p xmlns:z=\"" + W + "\"/>"));
+                writer.WriteEndElement();
+            }));
+
+            Assert.Equal("<z:p xmlns:z=\"" + W + "\" />", xml);
+        }
+
+        [Fact]
+        public void ThePartWriterKeepsTheExplicitPrefixOfAnUnknownElement()
+        {
+            var xml = Strip(WriteThroughPartWriter(writer =>
+            {
+                writer.WriteStartElement(new Worksheet(), new List<OpenXmlAttribute>(), new[] { new KeyValuePair<string, string>(string.Empty, S) });
+                writer.WriteStartElement(NewVendorItem());
+                writer.WriteEndElement();
+                writer.WriteStartElement(NewVendorItem(), new List<OpenXmlAttribute>(), new[] { new KeyValuePair<string, string>("v", Vendor) });
+                writer.WriteEndElement();
+                writer.WriteEndElement();
+            }));
+
+            AssertVendorItemsKeepTheirPrefix(xml, expectedItems: 2);
+        }
+
+        [Fact]
+        public void ASuppliedDefaultDeclarationForAnotherNamespaceDoesNotCaptureTheStartTag()
+        {
+            var xml = Strip(WriteThroughPartWriter(writer =>
+            {
+                writer.WriteStartElement(new Worksheet(), new List<OpenXmlAttribute>(), new[] { new KeyValuePair<string, string>(string.Empty, S) });
+                writer.WriteStartElement(new SheetData(), new List<OpenXmlAttribute>(), new[] { new KeyValuePair<string, string>(string.Empty, "urn:other") });
+                writer.WriteEndElement();
+                writer.WriteStartElement(new MergeCells(), new List<OpenXmlAttribute>(), new[] { new KeyValuePair<string, string>(string.Empty, "urn:other"), new KeyValuePair<string, string>("s", S) });
+                writer.WriteEndElement();
+                writer.WriteEndElement();
+            }));
+
+            AssertSuppliedDefaultDidNotCapture(xml);
+        }
+
+#if FEATURE_ASYNC_SAX_XML
+        [Fact]
+        public async Task TheAsynchronousPartWriterWritesAChildWithTheDefaultNamespaceInScopeUnprefixed()
+        {
+            var xml = Strip(await WriteThroughPartWriterAsync(async writer =>
+            {
+                await writer.WriteStartElementAsync(new Worksheet(), new List<OpenXmlAttribute>(), new[] { new KeyValuePair<string, string>(string.Empty, S) });
+                await writer.WriteStartElementAsync(new SheetData());
+                await writer.WriteEndElementAsync();
+                await writer.WriteEndElementAsync();
+            }));
+
+            Assert.Equal("<worksheet xmlns=\"" + S + "\"><sheetData /></worksheet>", xml);
+        }
+
+        [Fact]
+        public async Task TheAsynchronousPartWriterKeepsTheExplicitPrefixOfAnUnknownElement()
+        {
+            var xml = Strip(await WriteThroughPartWriterAsync(async writer =>
+            {
+                await writer.WriteStartElementAsync(new Worksheet(), new List<OpenXmlAttribute>(), new[] { new KeyValuePair<string, string>(string.Empty, S) });
+                await writer.WriteStartElementAsync(NewVendorItem());
+                await writer.WriteEndElementAsync();
+                await writer.WriteStartElementAsync(NewVendorItem(), new List<OpenXmlAttribute>(), new[] { new KeyValuePair<string, string>("v", Vendor) });
+                await writer.WriteEndElementAsync();
+                await writer.WriteEndElementAsync();
+            }));
+
+            AssertVendorItemsKeepTheirPrefix(xml, expectedItems: 2);
+        }
+
+        [Fact]
+        public async Task TheAsynchronousPartWriterKeepsThePrefixAnUnparsedElementDeclares()
+        {
+            var xml = Strip(await WriteThroughPartWriterAsync(async writer =>
+            {
+                await writer.WriteStartElementAsync(new Paragraph("<z:p xmlns:z=\"" + W + "\"/>"));
+                await writer.WriteEndElementAsync();
+            }));
+
+            Assert.Equal("<z:p xmlns:z=\"" + W + "\" />", xml);
+        }
+
+        [Fact]
+        public async Task TheAsynchronousPartWriterDoesNotLetASuppliedDefaultCaptureTheStartTag()
+        {
+            var xml = Strip(await WriteThroughPartWriterAsync(async writer =>
+            {
+                await writer.WriteStartElementAsync(new Worksheet(), new List<OpenXmlAttribute>(), new[] { new KeyValuePair<string, string>(string.Empty, S) });
+                await writer.WriteStartElementAsync(new SheetData(), new List<OpenXmlAttribute>(), new[] { new KeyValuePair<string, string>(string.Empty, "urn:other") });
+                await writer.WriteEndElementAsync();
+                await writer.WriteStartElementAsync(new MergeCells(), new List<OpenXmlAttribute>(), new[] { new KeyValuePair<string, string>(string.Empty, "urn:other"), new KeyValuePair<string, string>("s", S) });
+                await writer.WriteEndElementAsync();
+                await writer.WriteEndElementAsync();
+            }));
+
+            AssertSuppliedDefaultDidNotCapture(xml);
+        }
+#endif
 
         [Fact]
         public void AWordRootWithTheDefaultNamespaceKeepsItsQualifiedAttributesPrefixed()
@@ -206,6 +315,37 @@ namespace DocumentFormat.OpenXml.Framework.Tests
             }
         }
 
+        private static OpenXmlUnknownElement NewVendorItem()
+        {
+            var item = new OpenXmlUnknownElement("v", "item", Vendor);
+            item.SetAttribute(new OpenXmlAttribute("xsi", "type", Xsi, "v:Thing"));
+
+            return item;
+        }
+
+        private static void AssertVendorItemsKeepTheirPrefix(string xml, int expectedItems)
+        {
+            var items = XElement.Parse(xml).Elements().ToList();
+
+            Assert.Equal(expectedItems, items.Count);
+
+            foreach (var item in items)
+            {
+                Assert.Equal(XName.Get("item", Vendor), item.Name);
+                Assert.Equal(XNamespace.Get(S), item.GetDefaultNamespace());
+                Assert.Equal(Vendor, item.GetNamespaceOfPrefix("v")?.NamespaceName);
+            }
+        }
+
+        private static void AssertSuppliedDefaultDidNotCapture(string xml)
+        {
+            var children = XElement.Parse(xml).Elements().ToList();
+
+            Assert.Equal(new[] { XName.Get("sheetData", S), XName.Get("mergeCells", S) }, children.Select(e => e.Name));
+            Assert.All(children, e => Assert.Equal(XNamespace.Get("urn:other"), e.GetDefaultNamespace()));
+            Assert.Contains("<s:mergeCells", xml, StringComparison.Ordinal);
+        }
+
         private static Worksheet NewDefaultWorksheet()
         {
             var worksheet = new Worksheet(new SheetData(), new MergeCells());
@@ -271,6 +411,20 @@ namespace DocumentFormat.OpenXml.Framework.Tests
 
             return Encoding.UTF8.GetString(stream.ToArray());
         }
+
+#if FEATURE_ASYNC_SAX_XML
+        private static async Task<string> WriteThroughPartWriterAsync(Func<OpenXmlWriter, Task> write)
+        {
+            using var stream = new MemoryStream();
+
+            using (var writer = new OpenXmlPartWriter(stream, new OpenXmlPartWriterSettings { Async = true }))
+            {
+                await write(writer);
+            }
+
+            return Encoding.UTF8.GetString(stream.ToArray());
+        }
+#endif
 
         internal static string Strip(string xml)
             => Regex.Replace(xml.TrimStart('﻿'), @"^<\?xml[^>]*\?>\s*", string.Empty);
