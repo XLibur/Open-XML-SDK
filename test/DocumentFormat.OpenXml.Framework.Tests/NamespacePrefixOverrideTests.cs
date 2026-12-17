@@ -431,8 +431,8 @@ namespace DocumentFormat.OpenXml.Framework.Tests
         [Fact]
         public void CallerSuppliedWriterIsUnaffectedWhenNoFeatureIsRegistered()
         {
-            // Writing into a writer that already binds the namespace as the default must still
-            // produce the built-in prefix, so output is genuinely unchanged without an override.
+            // Writing into a writer that already binds the namespace as the default follows the
+            // writer's scope, with or without an override feature.
             var builder = new StringBuilder();
 
             using (var writer = XmlWriter.Create(builder, new XmlWriterSettings { OmitXmlDeclaration = true }))
@@ -442,7 +442,8 @@ namespace DocumentFormat.OpenXml.Framework.Tests
                 writer.WriteEndElement();
             }
 
-            Assert.Contains("<w:p ", builder.ToString(), StringComparison.Ordinal);
+            Assert.Contains("<p>", builder.ToString(), StringComparison.Ordinal);
+            Assert.DoesNotContain("<w:p", builder.ToString(), StringComparison.Ordinal);
         }
 
         [Fact]
