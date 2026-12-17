@@ -375,18 +375,41 @@ namespace DocumentFormat.OpenXml
 
         private string ResolveWritePrefix(OpenXmlElement elementObject, IEnumerable<KeyValuePair<string, string>>? namespaceDeclarations)
         {
+            var namespaceUri = elementObject.NamespaceUri;
+            string? suppliedDefault = null;
+            string? suppliedPrefix = null;
+
             if (namespaceDeclarations is not null)
             {
                 foreach (var declaration in namespaceDeclarations)
                 {
-                    if (declaration.Key.Length == 0 && declaration.Value == elementObject.NamespaceUri)
+                    if (declaration.Value != namespaceUri)
+                    {
+                        if (declaration.Key.Length == 0)
+                        {
+                            suppliedDefault = declaration.Value;
+                        }
+                    }
+                    else if (declaration.Key.Length == 0)
                     {
                         return string.Empty;
+                    }
+                    else
+                    {
+                        suppliedPrefix ??= declaration.Key;
                     }
                 }
             }
 
-            return elementObject.ResolveWritePrefix(_xmlWriter);
+            var prefix = elementObject.ResolveWritePrefix(_xmlWriter);
+
+            // The supplied default is written on this start tag, so an unprefixed name would fall into it.
+            if (prefix.Length == 0 && suppliedDefault is not null)
+            {
+                return suppliedPrefix ?? elementObject.Prefix;
+            }
+
+            return prefix;
         }
 
         /// <summary>
