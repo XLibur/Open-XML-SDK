@@ -347,6 +347,11 @@ namespace DocumentFormat.OpenXml
         /// <summary>
         /// Gets the namespace prefix of current element.
         /// </summary>
+        /// <remarks>
+        /// This is never empty for an element in a namespace. When the element's namespace is declared as the default
+        /// namespace (<c>xmlns="uri"</c>), the element is written unprefixed, but this still returns the prefix declared
+        /// for the namespace in scope, else the built-in prefix such as <c>x</c>.
+        /// </remarks>
         public virtual string Prefix
         {
             get

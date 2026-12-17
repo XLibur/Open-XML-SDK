@@ -84,6 +84,13 @@ namespace DocumentFormat.OpenXml.Packaging
         /// <remarks>
         /// When true, the declaration is available through <see cref="OpenXmlElement.NamespaceDeclarations"/> with an
         /// empty prefix, and the element it is declared on and the typed elements below it are written unprefixed.
+        /// A reset, <c>xmlns=""</c>, is kept too.
+        /// <para>
+        /// It applies to the root element a part loads from the package. Elements parsed another way, such as by
+        /// setting <see cref="OpenXmlElement.OuterXml"/> or <see cref="OpenXmlElement.InnerXml"/>, and
+        /// <see cref="OpenXmlPartReader"/>, keep the earlier behavior and drop the declaration.
+        /// <see cref="OpenXmlElement.Prefix"/> still returns a non-empty prefix for an element written unprefixed.
+        /// </para>
         /// </remarks>
         public bool PreserveDefaultNamespace { get; set; }
     }
