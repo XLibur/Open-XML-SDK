@@ -14,3 +14,5 @@ DocumentFormat.OpenXml.OpenXmlElement.ElementAt(int index) -> DocumentFormat.Ope
 DocumentFormat.OpenXml.OpenXmlElement.ElementAtOrDefault(int index) -> DocumentFormat.OpenXml.OpenXmlElement?
 DocumentFormat.OpenXml.OpenXmlElementList.ElementAt(int index) -> DocumentFormat.OpenXml.OpenXmlElement!
 DocumentFormat.OpenXml.OpenXmlElementList.ElementAtOrDefault(int index) -> DocumentFormat.OpenXml.OpenXmlElement?
+DocumentFormat.OpenXml.Packaging.OpenSettings.PreserveDefaultNamespace.get -> bool
+DocumentFormat.OpenXml.Packaging.OpenSettings.PreserveDefaultNamespace.set -> void

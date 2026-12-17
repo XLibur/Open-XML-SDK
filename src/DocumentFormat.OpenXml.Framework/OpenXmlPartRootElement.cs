@@ -137,6 +137,7 @@ namespace DocumentFormat.OpenXml
             using (var xmlReader = XmlConvertingReaderFactory.Create(partStream, Features.GetNamespaceResolver(), context.XmlReaderSettings, strictRelationshipFound))
             {
                 context.MCSettings = openXmlPart.MCSettings;
+                context.PreserveDefaultNamespace = openXmlPart.InternalOpenXmlPackage?.OpenSettings.PreserveDefaultNamespace ?? false;
 
                 xmlReader.Read();
 

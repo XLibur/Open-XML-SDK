@@ -1808,15 +1808,17 @@ namespace DocumentFormat.OpenXml
                         }
                         else
                         {
-                            // don't add declaration for case like xmlns="global namespace uri"
-                            if (!string.IsNullOrEmpty(xmlReader.Prefix))
+                            // a default declaration, xmlns="uri", is dropped unless the caller opted in to keep it
+                            var isDefaultDeclaration = string.IsNullOrEmpty(xmlReader.Prefix);
+
+                            if (!isDefaultDeclaration || (context is { PreserveDefaultNamespace: true } && xmlReader.Value.Length > 0))
                             {
                                 if (NamespaceDeclField is null)
                                 {
                                     NamespaceDeclField = new List<KeyValuePair<string, string>>();
                                 }
 
-                                NamespaceDeclField.Add(new KeyValuePair<string, string>(xmlReader.LocalName, xmlReader.Value));
+                                NamespaceDeclField.Add(new KeyValuePair<string, string>(isDefaultDeclaration ? string.Empty : xmlReader.LocalName, xmlReader.Value));
                             }
                         }
                     }
