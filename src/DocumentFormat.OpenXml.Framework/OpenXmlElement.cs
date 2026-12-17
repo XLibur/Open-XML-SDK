@@ -1189,7 +1189,7 @@ namespace DocumentFormat.OpenXml
         /// empty string when it is the default namespace in scope. The default namespace is used unless this
         /// element's own start tag declares a different one, which would capture the unprefixed name.
         /// </remarks>
-        internal string ResolveWritePrefix(XmlWriter xmlWriter)
+        internal virtual string ResolveWritePrefix(XmlWriter xmlWriter)
         {
             MakeSureParsed();
 
