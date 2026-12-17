@@ -1810,10 +1810,10 @@ namespace DocumentFormat.OpenXml
                         }
                         else
                         {
-                            // a default declaration, xmlns="uri", is dropped unless the caller opted in to keep it
+                            // a default declaration, xmlns="uri" or the reset xmlns="", is dropped unless the caller opted in to keep it
                             var isDefaultDeclaration = string.IsNullOrEmpty(xmlReader.Prefix);
 
-                            if (!isDefaultDeclaration || (context is { PreserveDefaultNamespace: true } && xmlReader.Value.Length > 0))
+                            if (!isDefaultDeclaration || context is { PreserveDefaultNamespace: true })
                             {
                                 if (NamespaceDeclField is null)
                                 {
@@ -2803,9 +2803,11 @@ namespace DocumentFormat.OpenXml
             while (node is not null)
             {
                 var ret = node.LookupNamespaceLocal(prefix);
-                if (!string.IsNullOrEmpty(ret))
+
+                // An empty binding is a default namespace reset, xmlns="", which hides the ancestors' default.
+                if (ret is not null)
                 {
-                    return ret;
+                    return ret.Length > 0 ? ret : null;
                 }
 
                 node = node.Parent;
