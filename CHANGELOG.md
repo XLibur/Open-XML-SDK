@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Breaking Changes
+
+- Removed the namespace prefix override added in 3.5.100: `IOpenXmlNamespacePrefixFeature`, `OpenXmlNamespacePrefix`, `NamespacePrefixFeatureExtensions` (`SetNamespacePrefixOverride` and `RewriteNamespacePrefixes`) and `OpenXmlPartWriterSettings.NamespacePrefixes`. Code that uses them no longer compiles. To keep a default namespace such as `<worksheet xmlns="...">` on a saved part, set `OpenSettings.PreserveDefaultNamespace` when opening the package, or add the declaration with `AddNamespaceDeclaration("", uri)`. Both are described below.
+
 ### Added
 
 - Added `OpenSettings.PreserveDefaultNamespace`. When it is true, a part loaded from the package keeps a default namespace declaration such as `<worksheet xmlns="...">`, and its `xmlns=""` resets, instead of dropping them. A part saved this way keeps the shape Excel gives it, with SpreadsheetML unprefixed, and typed elements added below the declaration are written unprefixed too. It is false by default, which keeps the earlier behavior. `OpenXmlElement.Prefix` still returns a non-empty prefix, such as `x`, for an element written unprefixed.
@@ -14,8 +18,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Changed
 
-- An element is now written with the namespace binding in scope in the `XmlWriter`, including the default namespace. Before, a typed element written into a writer whose default namespace was the element's namespace got the built-in prefix and a redundant declaration, such as `<w:p xmlns:w="...">`. Now it is written `<p>`. This applies to `WriteTo`, saving a part, `OuterXml` and `OpenXmlPartWriter`, and the output means the same as before. It affects the 3.5.100 statement that saved output is unchanged when no `IOpenXmlNamespacePrefixFeature` is registered.
-- A part's root element that declares its own prefix for its namespace, such as `xmlns:main="..."`, is now written with that prefix. Before, the declaration was written but the root still used the built-in prefix. Other elements already used their declared prefix.
+- An element is now written with the namespace binding in scope in the `XmlWriter`, including the default namespace. Before, a typed element written into a writer whose default namespace was the element's namespace got the built-in prefix and a redundant declaration, such as `<w:p xmlns:w="...">`. Now it is written `<p>`. This applies to `WriteTo`, saving a part, `OuterXml` and `OpenXmlPartWriter`, and the output means the same as before.- A part's root element that declares its own prefix for its namespace, such as `xmlns:main="..."`, is now written with that prefix. Before, the declaration was written but the root still used the built-in prefix. Other elements already used their declared prefix.
 - `OpenXmlPartWriter.WriteStartElement(OpenXmlElement)` now chooses the prefix the same way `WriteTo` does. Before, it used `OpenXmlElement.Prefix`. An unknown element keeps its own prefix. `WriteStartElement(OpenXmlReader)` writes an element unprefixed when its start tag declares the element's namespace as the default, or when that namespace is the default in scope.
 
 ## [3.5.101] - 2026-12-17
