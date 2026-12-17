@@ -1191,6 +1191,8 @@ namespace DocumentFormat.OpenXml
         /// </remarks>
         internal string ResolveWritePrefix(XmlWriter xmlWriter)
         {
+            MakeSureParsed();
+
             var prefix = LookupPrefixLocal(NamespaceUri);
 
             if (!string.IsNullOrEmpty(prefix))
