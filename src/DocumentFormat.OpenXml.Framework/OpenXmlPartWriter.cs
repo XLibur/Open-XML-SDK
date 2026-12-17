@@ -248,7 +248,7 @@ namespace DocumentFormat.OpenXml
 
             ThrowIfObjectDisposed();
 
-            _xmlWriter.WriteStartElement(elementReader.Prefix, elementReader.LocalName, elementReader.NamespaceUri);
+            _xmlWriter.WriteStartElement(ResolveWritePrefix(elementReader, namespaceDeclarations), elementReader.LocalName, elementReader.NamespaceUri);
 
             if (namespaceDeclarations is not null)
             {
@@ -371,6 +371,46 @@ namespace DocumentFormat.OpenXml
             {
                 _isLeafTextElementStart = false;
             }
+        }
+
+        /// <summary>
+        /// Gets the prefix a reader's element is written with: unprefixed when this tag declares the element's
+        /// namespace as the default; the reader's prefix when this tag binds it to the element's namespace;
+        /// unprefixed when the element's namespace is the default in scope and this tag declares no other default;
+        /// else the reader's prefix.
+        /// </summary>
+        private string ResolveWritePrefix(OpenXmlReader elementReader, IEnumerable<KeyValuePair<string, string>>? namespaceDeclarations)
+        {
+            var namespaceUri = elementReader.NamespaceUri;
+            var prefix = elementReader.Prefix;
+            var suppliesDefault = false;
+
+            if (namespaceDeclarations is not null)
+            {
+                foreach (var declaration in namespaceDeclarations)
+                {
+                    if (declaration.Key.Length == 0)
+                    {
+                        if (declaration.Value == namespaceUri)
+                        {
+                            return string.Empty;
+                        }
+
+                        suppliesDefault = true;
+                    }
+                    else if (declaration.Key == prefix && declaration.Value == namespaceUri)
+                    {
+                        return prefix;
+                    }
+                }
+            }
+
+            if (!suppliesDefault && namespaceUri.Length > 0 && _xmlWriter.LookupPrefix(namespaceUri) is { Length: 0 })
+            {
+                return string.Empty;
+            }
+
+            return prefix;
         }
 
         private string ResolveWritePrefix(OpenXmlElement elementObject, IEnumerable<KeyValuePair<string, string>>? namespaceDeclarations)

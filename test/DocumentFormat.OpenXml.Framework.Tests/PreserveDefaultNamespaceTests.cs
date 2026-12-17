@@ -23,7 +23,8 @@ namespace DocumentFormat.OpenXml.Framework.Tests
         private const string Xsi = "http://www.w3.org/2001/XMLSchema-instance";
         private const string Reset = "<worksheet xmlns=\"" + S + "\" xmlns:v=\"" + Vendor + "\" xmlns:xsi=\"" + Xsi + "\"><sheetData/>"
             + "<extLst><ext uri=\"{1}\"><v:item xmlns=\"\" xsi:type=\"Thing\"/><item xmlns=\"\"/></ext></extLst></worksheet>";
-        private const string Sheet ="<worksheet xmlns=\"" + S + "\"><sheetData/></worksheet>";
+
+        private const string Sheet = "<worksheet xmlns=\"" + S + "\"><sheetData/></worksheet>";
         private const string Slicer = "<slicerCacheDefinition xmlns=\"" + X14 + "\" xmlns:x=\"" + S + "\" name=\"Slicer_A\" sourceName=\"A\"><extLst><x:ext uri=\"{1}\"/></extLst></slicerCacheDefinition>";
 
         [Fact]
@@ -57,6 +58,36 @@ namespace DocumentFormat.OpenXml.Framework.Tests
 
             Assert.Contains(new System.Collections.Generic.KeyValuePair<string, string>(string.Empty, S), worksheetPart.Worksheet!.NamespaceDeclarations);
             Assert.Equal("x", worksheetPart.Worksheet!.Prefix);
+        }
+
+        [Fact]
+        public void WithTheFlagACopyThroughAReaderAndThePartWriterIsUnprefixed()
+        {
+            using var document = OpenWorksheetDocument(Sheet, preserve: true, out var worksheetPart);
+            worksheetPart.Worksheet!.Append(new MergeCells());
+
+            using var stream = new MemoryStream();
+
+            using (var reader = OpenXmlReader.Create(worksheetPart.Worksheet!))
+            using (var writer = new OpenXmlPartWriter(stream))
+            {
+                while (reader.Read())
+                {
+                    if (reader.IsStartElement)
+                    {
+                        writer.WriteStartElement(reader);
+                    }
+                    else if (reader.IsEndElement)
+                    {
+                        writer.WriteEndElement();
+                    }
+                }
+            }
+
+            var copied = Encoding.UTF8.GetString(stream.ToArray());
+
+            Assert.EndsWith("<worksheet xmlns=\"" + S + "\"><sheetData /><mergeCells /></worksheet>", copied, StringComparison.Ordinal);
+            Assert.DoesNotContain("xmlns:x", copied, StringComparison.Ordinal);
         }
 
         [Fact]
