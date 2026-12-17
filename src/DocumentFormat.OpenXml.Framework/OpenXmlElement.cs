@@ -1166,23 +1166,7 @@ namespace DocumentFormat.OpenXml
 
             if (XmlParsed)
             {
-                // check the namespace mapping defined in this node first. because till now xmlWriter don't know the mapping defined in the current node.
-                var prefix = LookupPrefixLocal(NamespaceUri);
-
-                // if not defined in the current node, try the xmlWriter
-                if (string.IsNullOrEmpty(prefix))
-                {
-                    prefix = xmlWriter.LookupPrefix(NamespaceUri);
-                }
-
-                // if xmlWriter didn't find it, it means the node is constructed by user and is not in the tree yet
-                // in this case, we use the predefined prefix
-                if (string.IsNullOrEmpty(prefix))
-                {
-                    prefix = GetNamespaceResolver(xmlWriter).LookupPrefix(QName.Namespace.Uri);
-                }
-
-                xmlWriter.WriteStartElement(prefix, LocalName, NamespaceUri);
+                xmlWriter.WriteStartElement(ResolveWritePrefix(xmlWriter), LocalName, NamespaceUri);
                 WriteAttributesTo(xmlWriter);
                 WriteContentTo(xmlWriter);
                 xmlWriter.WriteEndElement();
@@ -1191,6 +1175,44 @@ namespace DocumentFormat.OpenXml
             {
                 WriteRawOuterXmlTo(xmlWriter);
             }
+        }
+
+        /// <summary>
+        /// Gets the prefix this element's start tag is written with: its own declaration for its namespace,
+        /// else the namespace binding in scope in <paramref name="xmlWriter"/>, else the built-in prefix.
+        /// </summary>
+        /// <remarks>
+        /// <see cref="XmlWriter.LookupPrefix(string)"/> answers <c>null</c> when the namespace is unbound and the
+        /// empty string when it is the default namespace in scope. The default namespace is used unless this
+        /// element's own start tag declares a different one, which would capture the unprefixed name.
+        /// </remarks>
+        internal string ResolveWritePrefix(XmlWriter xmlWriter)
+        {
+            var prefix = LookupPrefixLocal(NamespaceUri);
+
+            if (!string.IsNullOrEmpty(prefix))
+            {
+                return prefix!;
+            }
+
+            prefix = xmlWriter.LookupPrefix(NamespaceUri);
+
+            if (prefix is not null)
+            {
+                if (prefix.Length > 0)
+                {
+                    return prefix;
+                }
+
+                var ownDefault = LookupNamespaceLocal(string.Empty);
+
+                if (ownDefault is null || ownDefault == NamespaceUri)
+                {
+                    return prefix;
+                }
+            }
+
+            return GetNamespaceResolver(xmlWriter).LookupPrefix(QName.Namespace.Uri) ?? string.Empty;
         }
 
         /// <summary>
