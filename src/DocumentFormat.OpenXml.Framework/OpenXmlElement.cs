@@ -1181,7 +1181,7 @@ namespace DocumentFormat.OpenXml
             }
             else
             {
-                WriteRawOuterXmlTo(xmlWriter);
+                xmlWriter.WriteRaw(RawOuterXml);
             }
         }
 
@@ -1228,7 +1228,7 @@ namespace DocumentFormat.OpenXml
                 }
             }
 
-            return GetNamespaceResolver(xmlWriter).LookupPrefix(QName.Namespace.Uri) ?? string.Empty;
+            return NamespaceResolver.LookupPrefix(QName.Namespace.Uri) ?? string.Empty;
         }
 
         /// <summary>
@@ -1252,86 +1252,6 @@ namespace DocumentFormat.OpenXml
                 ? xmlWriter.WriteAttributeStringAsync(string.Empty, OpenXmlElementContext.XmlnsPrefix, null, uri)
                 : xmlWriter.WriteAttributeStringAsync(OpenXmlElementContext.XmlnsPrefix, prefix, OpenXmlElementContext.XmlnsUri, uri);
 #endif
-
-        /// <summary>
-        /// Writes the XML of an element that was never parsed. It is copied out as it is, unless a
-        /// prefix override applies to <paramref name="xmlWriter"/>, which can only reach the
-        /// element names by reading the XML.
-        /// </summary>
-        private protected void WriteRawOuterXmlTo(XmlWriter xmlWriter)
-        {
-            if (xmlWriter is NamespacePrefixOverrideXmlWriter overrideWriter)
-            {
-                overrideWriter.WriteRawXml(RawOuterXml);
-            }
-            else
-            {
-                xmlWriter.WriteRaw(RawOuterXml);
-            }
-        }
-
-        /// <summary>
-        /// Gets the namespace resolver to use while writing to <paramref name="xmlWriter"/>.
-        /// </summary>
-        /// <remarks>
-        /// A prefix override binds a namespace as the default namespace, after which the writer
-        /// reports the empty prefix for it and every element below the root falls back to the
-        /// resolver. Resolving it from the element walks up to the part root each time, so the
-        /// resolver the root already resolved is reused instead.
-        /// The element's features are read-only and defer to the part, so the two are the same instance.
-        /// </remarks>
-        private IOpenXmlNamespaceResolver GetNamespaceResolver(XmlWriter xmlWriter)
-            => xmlWriter is NamespacePrefixOverrideXmlWriter overrideWriter ? overrideWriter.Resolver : NamespaceResolver;
-
-        /// <summary>
-        /// Reports the prefixes this element binds when it is written, without writing it: its own
-        /// name, its namespace declarations, and its attributes that carry a prefix of their own.
-        /// </summary>
-        /// <remarks>
-        /// A known element or attribute is written with a prefix taken from a declaration in scope or
-        /// from the built-in table. The override sees the former here and consults the latter itself,
-        /// so only an unknown element or attribute brings a prefix that has to be reported.
-        /// </remarks>
-        internal void ReportPrefixBindings(NamespacePrefixOverride prefixOverride)
-        {
-            // An element that was never parsed is written from its raw XML, which may declare
-            // prefixes of its own. A comment or other misc node binds none.
-            if (!XmlParsed && this is not OpenXmlMiscNode)
-            {
-                using var reader = NamespacePrefixOverrideXmlWriter.CreateCopyReader(new StringReader(RawOuterXml));
-
-                prefixOverride.ObserveAll(reader);
-                return;
-            }
-
-            prefixOverride.ElementPrefix(this is OpenXmlUnknownElement ? Prefix : null, NamespaceUri);
-
-            // A leaf keeps unknown children in a shadow element that is written but not walked.
-            // The shadow itself is a stand-in for the leaf and is not written.
-            if (this is OpenXmlLeafElement { ShadowElement: { } shadow })
-            {
-                foreach (var child in shadow.Descendants())
-                {
-                    child.ReportPrefixBindings(prefixOverride);
-                }
-            }
-
-            if (NamespaceDeclField is not null)
-            {
-                foreach (var declaration in NamespaceDeclField)
-                {
-                    prefixOverride.ObserveDeclaration(declaration.Key, declaration.Value);
-                }
-            }
-
-            if (ExtendedAttributesField is not null)
-            {
-                foreach (var attribute in ExtendedAttributesField)
-                {
-                    prefixOverride.Observe(attribute.Prefix, attribute.NamespaceUri);
-                }
-            }
-        }
 
         /// <summary>
         /// Appends each element from a list of elements to the end of the current element's list of child elements.
@@ -1703,7 +1623,7 @@ namespace DocumentFormat.OpenXml
                             prefix = xmlWriter.LookupPrefix(ns);
                             if (string.IsNullOrEmpty(prefix))
                             {
-                                prefix = GetNamespaceResolver(xmlWriter).LookupPrefix(attribute.Property.QName.Namespace.Uri);
+                                prefix = NamespaceResolver.LookupPrefix(attribute.Property.QName.Namespace.Uri);
                             }
                         }
 
@@ -1715,23 +1635,7 @@ namespace DocumentFormat.OpenXml
 
                 foreach (var attribute in ExtendedAttributes)
                 {
-                    var prefix = attribute.Prefix;
-
-                    // A qualified attribute needs a real prefix - an empty one means "no namespace".
-                    // When an override binds the namespace as the default namespace the writer has no
-                    // prefix to offer and would generate one, so fall back to the built-in prefix the
-                    // way the parsed attributes above do.
-                    if (xmlWriter is NamespacePrefixOverrideXmlWriter && string.IsNullOrEmpty(prefix) && !string.IsNullOrEmpty(attribute.NamespaceUri))
-                    {
-                        prefix = xmlWriter.LookupPrefix(attribute.NamespaceUri);
-
-                        if (string.IsNullOrEmpty(prefix))
-                        {
-                            prefix = GetNamespaceResolver(xmlWriter).LookupPrefix(attribute.NamespaceUri);
-                        }
-                    }
-
-                    xmlWriter.WriteAttributeString(prefix, attribute.LocalName, attribute.NamespaceUri, attribute.Value);
+                    xmlWriter.WriteAttributeString(attribute.Prefix, attribute.LocalName, attribute.NamespaceUri, attribute.Value);
                 }
 
                 WriteMCAttribute(xmlWriter);

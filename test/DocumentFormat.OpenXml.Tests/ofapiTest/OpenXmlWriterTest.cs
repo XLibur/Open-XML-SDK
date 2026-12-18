@@ -495,22 +495,12 @@ namespace DocumentFormat.OpenXml.Tests
         {
             const string S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
-            var prefixSettings = new IOpenXmlNamespacePrefixFeature[]
+            foreach (var element in ElementsWithAttributes())
             {
-                null,
-                OpenXmlNamespacePrefix.DefaultFor(S),
-                OpenXmlNamespacePrefix.Create(ns => ns == S ? "ss" : null),
-            };
+                var expected = WriteStart(w => w.WriteStartElement(element, element.GetAttributes(), null));
+                var actual = WriteStart(w => w.WriteStartElement(element));
 
-            foreach (var prefixes in prefixSettings)
-            {
-                foreach (var element in ElementsWithAttributes())
-                {
-                    var expected = WriteStart(prefixes, w => w.WriteStartElement(element, element.GetAttributes(), null));
-                    var actual = WriteStart(prefixes, w => w.WriteStartElement(element));
-
-                    Assert.Equal(expected, actual);
-                }
+                Assert.Equal(expected, actual);
             }
 
             static IEnumerable<OpenXmlElement> ElementsWithAttributes()
@@ -536,11 +526,11 @@ namespace DocumentFormat.OpenXml.Tests
                 };
             }
 
-            static string WriteStart(IOpenXmlNamespacePrefixFeature prefixes, System.Action<OpenXmlPartWriter> write)
+            static string WriteStart(System.Action<OpenXmlPartWriter> write)
             {
                 using var stream = new MemoryStream();
 
-                using (var writer = new OpenXmlPartWriter(stream, new OpenXmlPartWriterSettings { NamespacePrefixes = prefixes }))
+                using (var writer = new OpenXmlPartWriter(stream))
                 {
                     write(writer);
                     writer.WriteEndElement();
