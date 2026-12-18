@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [3.5.102] - 2026-12-18
+
 ### Breaking Changes
 
 - Removed the namespace prefix override added in 3.5.100: `IOpenXmlNamespacePrefixFeature`, `OpenXmlNamespacePrefix`, `NamespacePrefixFeatureExtensions` (`SetNamespacePrefixOverride` and `RewriteNamespacePrefixes`) and `OpenXmlPartWriterSettings.NamespacePrefixes`. Code that uses them no longer compiles. To keep a default namespace such as `<worksheet xmlns="...">` on a saved part, set `OpenSettings.PreserveDefaultNamespace` when opening the package, or add the declaration with `AddNamespaceDeclaration("", uri)`. Both are described below.
