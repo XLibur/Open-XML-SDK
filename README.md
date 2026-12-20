@@ -60,6 +60,25 @@ For latests changes, please see the [changelog](CHANGELOG.md)
 
 Please see [Open XML SDK](https://learn.microsoft.com/en-us/office/open-xml/open-xml-sdk) for the official documentation.
 
+# Performance
+
+We ran tests via XLBench to test our local changes to this library vs the official.
+
+| Test | Official SDK | Fork | Time change | Memory (SDK → fork) |
+|:-----|-------------:|-----:|------------:|--------------------:|
+| OpenAndReadAll | 1,498 ms | 731 ms | -51% | 633 → 271 MB |
+| OpenAndReadAllSheets | 549 ms | 255 ms | -53% | 163 → 76 MB |
+| OpenRecalculateAndSave | 4,582 ms | 2,321 ms | -49% | 906 → 455 MB |
+| EditAndRecalculate | 25.3 ms | 12.7 ms | -50% | 9.8 → 5.7 MB |
+| InsertColumnsAndRecalculate | 32.7 ms | 21.6 ms | -34% | 13.1 → 8.2 MB |
+| WriteStyledAndSave | 224 ms | 160 ms | -29% | 136 → 85 MB |
+| CreateAndSave | 162 ms | 118 ms | -27% | 134 → 83 MB |
+| WriteFormulaInlineAndSave | 229 ms | 173 ms | -25% | 159 → 102 MB |
+| FillTemplateAndSave | 21.3 ms | 16.7 ms | -21% | 13.5 → 9.3 MB |
+| CreateStockReport | 9.8 ms | 8.3 ms | -16% | 4.9 → 4.2 MB |
+| OpenAmendPropertiesAndSave | 0.35 ms | 0.40 ms | +13% | 0.34 → 0.34 MB |
+
+
 # If you have how-to questions
 
 - [Stack Overflow](http://stackoverflow.com) (tags: **openxml** or **openxml-sdk**)
